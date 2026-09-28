@@ -268,6 +268,7 @@ type Lexer struct {
 	current                         int
 	start                           int
 	end                             int
+	PrevTokenEnd                    int
 	ApproximateNewlineCount         int
 	CouldBeBadArrowInTSX            int
 	BadArrowInTSXRange              logger.Range
@@ -700,6 +701,7 @@ func (lexer *Lexer) ExpectJSXElementChild(token T) {
 }
 
 func (lexer *Lexer) NextJSXElementChild() {
+	lexer.PrevTokenEnd = lexer.end
 	lexer.HasNewlineBefore = false
 	originalStart := lexer.end
 
@@ -817,6 +819,7 @@ func (lexer *Lexer) ExpectInsideJSXElement(token T) {
 }
 
 func (lexer *Lexer) NextInsideJSXElement() {
+	lexer.PrevTokenEnd = lexer.end
 	lexer.HasNewlineBefore = false
 
 	for {
@@ -997,6 +1000,7 @@ func (lexer *Lexer) NextInsideJSXElement() {
 }
 
 func (lexer *Lexer) Next() {
+	lexer.PrevTokenEnd = lexer.end
 	lexer.HasNewlineBefore = lexer.end == 0
 	lexer.HasCommentBefore = 0
 	lexer.PrevTokenWasAwaitKeyword = false

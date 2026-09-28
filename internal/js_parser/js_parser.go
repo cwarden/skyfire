@@ -2442,19 +2442,23 @@ func (p *parser) parseProperty(startLoc logger.Loc, kind js_ast.PropertyKind, op
 
 			// Destructuring patterns have an optional default value
 			var initializerOrNil js_ast.Expr
+			var initializerEndLoc logger.Loc
 			if errors != nil && p.lexer.Token == js_lexer.TEquals {
 				errors.invalidExprDefaultValue = p.lexer.Range()
 				p.lexer.Next()
 				initializerOrNil = p.parseExpr(js_ast.LComma)
+				initializerEndLoc = logger.Loc{Start: int32(p.lexer.PrevTokenEnd)}
 			}
 
 			return js_ast.Property{
-				Kind:             kind,
-				Loc:              startLoc,
-				Key:              key,
-				ValueOrNil:       value,
-				InitializerOrNil: initializerOrNil,
-				Flags:            js_ast.PropertyWasShorthand,
+				Kind:              kind,
+				Loc:               startLoc,
+				Key:               key,
+				ValueOrNil:        value,
+				ValueEndLoc:       logger.Loc{Start: nameRange.End()},
+				InitializerOrNil:  initializerOrNil,
+				InitializerEndLoc: initializerEndLoc,
+				Flags:             js_ast.PropertyWasShorthand,
 			}, true
 		}
 	}
@@ -2487,6 +2491,7 @@ func (p *parser) parseProperty(startLoc logger.Loc, kind js_ast.PropertyKind, op
 	if kind == js_ast.PropertyAutoAccessor || (opts.isClass && kind == js_ast.PropertyField &&
 		!hasTypeParameters && (p.lexer.Token != js_lexer.TOpenParen || hasDefiniteAssignmentAssertionOperator)) {
 		var initializerOrNil js_ast.Expr
+		var initializerEndLoc logger.Loc
 
 		// Forbid the names "constructor" and "prototype" in some cases
 		if !flags.Has(js_ast.PropertyIsComputed) {
@@ -2518,6 +2523,7 @@ func (p *parser) parseProperty(startLoc logger.Loc, kind js_ast.PropertyKind, op
 			p.fnOrArrowDataParse.allowSuperProperty = true
 
 			initializerOrNil = p.parseExpr(js_ast.LComma)
+			initializerEndLoc = logger.Loc{Start: int32(p.lexer.PrevTokenEnd)}
 
 			p.fnOrArrowDataParse.isThisDisallowed = oldIsThisDisallowed
 			p.fnOrArrowDataParse.allowSuperProperty = oldAllowSuperProperty
@@ -2554,14 +2560,15 @@ func (p *parser) parseProperty(startLoc logger.Loc, kind js_ast.PropertyKind, op
 			flags |= js_ast.PropertyIsStatic
 		}
 		return js_ast.Property{
-			Decorators:       opts.decorators,
-			Loc:              startLoc,
-			Kind:             kind,
-			Flags:            flags,
-			Key:              key,
-			InitializerOrNil: initializerOrNil,
-			TSTypeAnnotation: tsTypeAnnotation,
-			CloseBracketLoc:  closeBracketLoc,
+			Decorators:        opts.decorators,
+			Loc:               startLoc,
+			Kind:              kind,
+			Flags:             flags,
+			Key:               key,
+			InitializerOrNil:  initializerOrNil,
+			InitializerEndLoc: initializerEndLoc,
+			TSTypeAnnotation:  tsTypeAnnotation,
+			CloseBracketLoc:   closeBracketLoc,
 		}, true
 	}
 
@@ -2723,6 +2730,7 @@ func (p *parser) parseProperty(startLoc logger.Loc, kind js_ast.PropertyKind, op
 			Flags:           flags,
 			Key:             key,
 			ValueOrNil:      value,
+			ValueEndLoc:     logger.Loc{Start: int32(p.lexer.PrevTokenEnd)},
 			CloseBracketLoc: closeBracketLoc,
 		}, true
 	}
@@ -2736,6 +2744,7 @@ func (p *parser) parseProperty(startLoc logger.Loc, kind js_ast.PropertyKind, op
 		Flags:           flags,
 		Key:             key,
 		ValueOrNil:      value,
+		ValueEndLoc:     logger.Loc{Start: int32(p.lexer.PrevTokenEnd)},
 		CloseBracketLoc: closeBracketLoc,
 	}, true
 }

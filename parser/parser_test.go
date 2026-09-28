@@ -1074,3 +1074,122 @@ func TestParseTSX(t *testing.T) {
 		t.Fatal("expected TSX return value to remain as JSX AST")
 	}
 }
+
+func classProperties(t *testing.T, result *ParseResult) []Property {
+	t.Helper()
+	for _, part := range result.AST.Parts {
+		for _, stmt := range part.Stmts {
+			switch s := stmt.Data.(type) {
+			case *SClass:
+				return s.Class.Properties
+			case *SExportDefault:
+				if classStmt, ok := s.Value.Data.(*SClass); ok {
+					return classStmt.Class.Properties
+				}
+			}
+		}
+	}
+	t.Fatal("no class found")
+	return nil
+}
+
+func TestParse_ClassFieldInitializerEndLoc(t *testing.T) {
+	tests := []struct {
+		name     string
+		field    string
+		wantInit string
+	}{
+		{
+			name:     "comment with apostrophe inside array",
+			field:    "tools = [\n\t\t{key: 'a'}\n\t\t// Every tile's button\n\t].map((tool) => ({...tool}));",
+			wantInit: "[\n\t\t{key: 'a'}\n\t\t// Every tile's button\n\t].map((tool) => ({...tool}))",
+		},
+		{
+			name:     "trailing line comment",
+			field:    "count = 1 // it's one",
+			wantInit: "1",
+		},
+		{
+			name:     "trailing block comment before semicolon",
+			field:    "count = 1 /* it's one */;",
+			wantInit: "1",
+		},
+		{
+			name:     "template literal with interpolation",
+			field:    "label = `a ${'}'} b`;",
+			wantInit: "`a ${'}'} b`",
+		},
+		{
+			name:     "regular expression containing a quote",
+			field:    "pattern = /'/g;",
+			wantInit: "/'/g",
+		},
+		{
+			name:     "expression continued on the next line",
+			field:    "value = true\n\t\t? 'yes'\n\t\t: 'no';",
+			wantInit: "true\n\t\t? 'yes'\n\t\t: 'no'",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			source := "export default class Foo {\n\t" + tt.field + "\n\tother = 2;\n}\n"
+			result, err := ParseFile(source)
+			if err != nil {
+				t.Fatalf("Parse failed: %v", err)
+			}
+			props := classProperties(t, result)
+			if len(props) != 2 {
+				t.Fatalf("got %d properties, want 2", len(props))
+			}
+			prop := props[0]
+			got := source[prop.InitializerOrNil.Loc.Start:prop.InitializerEndLoc.Start]
+			if got != tt.wantInit {
+				t.Errorf("initializer source = %q, want %q", got, tt.wantInit)
+			}
+			other := props[1]
+			if got := source[other.InitializerOrNil.Loc.Start:other.InitializerEndLoc.Start]; got != "2" {
+				t.Errorf("second initializer source = %q, want %q", got, "2")
+			}
+		})
+	}
+}
+
+func TestParse_ClassFieldWithoutInitializerHasNoEndLoc(t *testing.T) {
+	result, err := ParseFile("class Foo {\n\tname;\n}\n")
+	if err != nil {
+		t.Fatalf("Parse failed: %v", err)
+	}
+	prop := classProperties(t, result)[0]
+	if prop.InitializerOrNil.Data != nil || prop.InitializerEndLoc.Start != 0 {
+		t.Errorf("got initializer %v ending at %d, want none", prop.InitializerOrNil.Data, prop.InitializerEndLoc.Start)
+	}
+}
+
+func TestParse_ObjectPropertyValueEndLoc(t *testing.T) {
+	source := "const config = {\n\trecordId: '$recordId', // the record's Id\n\tfields: [NAME_FIELD, /* it's */ TYPE_FIELD]\n};\n"
+	result, err := ParseFile(source)
+	if err != nil {
+		t.Fatalf("Parse failed: %v", err)
+	}
+	var object *EObject
+	for _, part := range result.AST.Parts {
+		for _, stmt := range part.Stmts {
+			if local, ok := stmt.Data.(*SLocal); ok {
+				object, _ = local.Decls[0].ValueOrNil.Data.(*EObject)
+			}
+		}
+	}
+	if object == nil {
+		t.Fatal("no object literal found")
+	}
+	want := []string{"'$recordId'", "[NAME_FIELD, /* it's */ TYPE_FIELD]"}
+	if len(object.Properties) != len(want) {
+		t.Fatalf("got %d properties, want %d", len(object.Properties), len(want))
+	}
+	for i, prop := range object.Properties {
+		if got := source[prop.ValueOrNil.Loc.Start:prop.ValueEndLoc.Start]; got != want[i] {
+			t.Errorf("property %d value source = %q, want %q", i, got, want[i])
+		}
+	}
+}

@@ -321,8 +321,17 @@ type Property struct {
 
 	Loc             logger.Loc
 	CloseBracketLoc logger.Loc
-	Kind            PropertyKind
-	Flags           PropertyFlags
+
+	// ValueEndLoc and InitializerEndLoc are the source offsets just past the
+	// last token of ValueOrNil and InitializerOrNil, so tools can recover the
+	// expressions' source text. Comments and whitespace after the last token
+	// are not included. They are zero when the corresponding expression is
+	// absent.
+	ValueEndLoc       logger.Loc
+	InitializerEndLoc logger.Loc
+
+	Kind  PropertyKind
+	Flags PropertyFlags
 }
 
 type PropertyBinding struct {
