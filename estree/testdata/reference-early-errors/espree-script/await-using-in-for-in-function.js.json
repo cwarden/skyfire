@@ -1,0 +1,1 @@
+{"parser":"espree","error":{"message":"Await using cannot appear outside of async function","line":1,"column":27,"index":26}}

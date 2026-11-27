@@ -1908,6 +1908,33 @@ func (lexer *Lexer) scanIdentifierWithEscapes(kind identifierKind) (MaybeSubstri
 	}
 }
 
+// scanDecimalDigits reads decimal digits and numeric separators. With
+// required set, there must be at least one digit.
+func (lexer *Lexer) scanDecimalDigits(lastUnderscoreEnd *int, underscoreCount *int, required bool) {
+	if lexer.codePoint == '_' {
+		lexer.SyntaxError()
+	}
+	if required && (lexer.codePoint < '0' || lexer.codePoint > '9') {
+		lexer.SyntaxError()
+	}
+	for {
+		if lexer.codePoint < '0' || lexer.codePoint > '9' {
+			if lexer.codePoint != '_' {
+				break
+			}
+
+			// Cannot have multiple underscores in a row
+			if *lastUnderscoreEnd > 0 && lexer.end == *lastUnderscoreEnd+1 {
+				lexer.SyntaxError()
+			}
+
+			*lastUnderscoreEnd = lexer.end
+			*underscoreCount++
+		}
+		lexer.step()
+	}
+}
+
 func (lexer *Lexer) parseNumericLiteralOrDot() {
 	// Number or dot
 	first := lexer.codePoint
@@ -1972,6 +1999,10 @@ func (lexer *Lexer) parseNumericLiteralOrDot() {
 
 	integerLiteral:
 		for {
+			if isInvalidLegacyOctalLiteral && lexer.RecordTokens && (lexer.codePoint == 'e' || lexer.codePoint == 'E') {
+				// An exponent after a decimal literal with a leading zero
+				break integerLiteral
+			}
 			switch lexer.codePoint {
 			case '_':
 				// Cannot have multiple underscores in a row
@@ -2027,6 +2058,24 @@ func (lexer *Lexer) parseNumericLiteralOrDot() {
 
 			lexer.step()
 			isFirst = false
+		}
+
+		// A decimal literal with a leading zero, such as "019", may have a
+		// fraction and an exponent in sloppy mode, as acorn and V8 read it
+		if isInvalidLegacyOctalLiteral && lexer.RecordTokens {
+			if lexer.codePoint == '.' {
+				hasDotOrExponent = true
+				lexer.step()
+				lexer.scanDecimalDigits(&lastUnderscoreEnd, &underscoreCount, false)
+			}
+			if lexer.codePoint == 'e' || lexer.codePoint == 'E' {
+				hasDotOrExponent = true
+				lexer.step()
+				if lexer.codePoint == '+' || lexer.codePoint == '-' {
+					lexer.step()
+				}
+				lexer.scanDecimalDigits(&lastUnderscoreEnd, &underscoreCount, true)
+			}
 		}
 
 		isBigIntegerLiteral := lexer.codePoint == 'n' && !hasDotOrExponent

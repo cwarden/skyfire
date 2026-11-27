@@ -8517,6 +8517,14 @@ func (p *parser) parseStmtImpl(opts parseStmtOpts) js_ast.Stmt {
 		if p.lexer.IsContextualKeyword("let") {
 			badLetRange = p.lexer.Range()
 		}
+		if p.estEspree() && p.fnOrArrowDataParse.await != allowExpr && p.lexer.IsContextualKeyword("await") {
+			if usingRange, ok := p.estAwaitUsingDeclaration(); ok {
+				// acorn reports an "await using" declaration in a for loop head
+				// outside an async function at "using"
+				p.log.AddError(&p.tracker, usingRange, "Await using cannot appear outside of async function")
+				panic(js_lexer.LexerPanic{})
+			}
+		}
 		decls := []js_ast.Decl{}
 		initLoc := p.lexer.Loc()
 		isVar := false
@@ -8598,13 +8606,15 @@ func (p *parser) parseStmtImpl(opts parseStmtOpts) js_ast.Stmt {
 
 		p.lexer.Expect(js_lexer.TSemicolon)
 
-		// "await using" declarations are only allowed in for-of loops
-		if local, ok := initOrNil.Data.(*js_ast.SLocal); ok && local.Kind == js_ast.LocalAwaitUsing {
+		// "await using" declarations are only allowed in for-of loops. The
+		// reference parsers of ESTree mode also accept them in a for loop
+		// with an initializer.
+		if local, ok := initOrNil.Data.(*js_ast.SLocal); ok && local.Kind == js_ast.LocalAwaitUsing && p.est == nil {
 			p.log.AddError(&p.tracker, js_lexer.RangeOfIdentifier(p.source, initOrNil.Loc), "\"await using\" declarations are not allowed here")
 		}
 
 		// Only require "const" statement initializers when we know we're a normal for loop
-		if local, ok := initOrNil.Data.(*js_ast.SLocal); ok && (local.Kind == js_ast.LocalConst || local.Kind == js_ast.LocalUsing) {
+		if local, ok := initOrNil.Data.(*js_ast.SLocal); ok && (local.Kind == js_ast.LocalConst || local.Kind == js_ast.LocalUsing || (local.Kind == js_ast.LocalAwaitUsing && p.est != nil)) {
 			p.requireInitializers(local.Kind, decls)
 		}
 

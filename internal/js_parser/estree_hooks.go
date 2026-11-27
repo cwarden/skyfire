@@ -237,6 +237,21 @@ func (p *parser) estNextIsUsing() bool {
 	return isUsing
 }
 
+// estAwaitUsingDeclaration reports whether the current "await" token starts
+// an "await using" declaration, "using" followed by a name on the same line,
+// and returns the range of "using".
+func (p *parser) estAwaitUsingDeclaration() (logger.Range, bool) {
+	oldLexer := p.lexer
+	defer func() { p.lexer = oldLexer }()
+	p.lexer.Next()
+	if !p.lexer.IsContextualKeyword("using") || p.lexer.HasNewlineBefore {
+		return logger.Range{}, false
+	}
+	usingRange := p.lexer.Range()
+	p.lexer.Next()
+	return usingRange, p.lexer.Token == js_lexer.TIdentifier && !p.lexer.HasNewlineBefore
+}
+
 // estEspreeReject adds an error for the token at r, which espree rejects as
 // syntax that acorn does not support.
 func (p *parser) estEspreeReject(r logger.Range) {

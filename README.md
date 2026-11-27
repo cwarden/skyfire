@@ -156,7 +156,9 @@ ast.Walk(program, func(n ast.Node) bool {
     does not start a new line in locations, as in Babel.
 - The espree flavor rejects what acorn does not support: decorators,
   `accessor` fields, `assert` import attributes, `import defer` and
-  `import source`. It also rejects `using` declarations directly in a
+  `import source`. In scripts it accepts decimal literals with a leading
+  zero and a digit 8 or 9 followed by a fraction or exponent, such as
+  `019.5`, as espree does. It also rejects `using` declarations directly in a
   `switch` case and, in scripts, at the top level, as acorn 8.18 does, and
   `>` and `}` in JSX text and JSX spread children, as acorn-jsx does, and gives a `JSXText` whose raw text ends in
   `n` a `bigint` property in `MarshalJSON` output, as acorn's literal parser
@@ -271,6 +273,9 @@ ast.Walk(program, func(n ast.Node) bool {
   parameters in any position and U+0085 and U+200B as whitespace, and
   rejects a comma after a mapped type, `;` between enum members, reserved
   words in import aliases, `declare module A.B;` and `import source`.
+- All flavors accept `await using` declarations in the head of a `for`
+  loop with an initializer, as espree, Babel and typescript-estree do;
+  esbuild's normal parse accepts them only in `for`-`of` loops.
 - The espree and Babel flavors accept the identifier characters of
   Unicode 17, as acorn 8.18 and `@babel/parser` 7.29 do; esbuild's tables
   and the typescript-estree flavor use the older Unicode version of
