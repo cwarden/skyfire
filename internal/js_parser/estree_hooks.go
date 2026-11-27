@@ -1,0 +1,171 @@
+package js_parser
+
+import (
+	"github.com/octoberswimmer/skyfire/estree/ast"
+	"github.com/octoberswimmer/skyfire/internal/js_ast"
+	"github.com/octoberswimmer/skyfire/internal/js_lexer"
+	"github.com/octoberswimmer/skyfire/internal/logger"
+)
+
+// estCopyExprToBinding copies what was recorded for an expression to the
+// binding that convertExprToBinding made from it.
+func (p *parser) estCopyExprToBinding(expr js_ast.Expr, binding js_ast.Binding) {
+	if r, ok := p.est.exprs[expr.Data]; ok {
+		if _, ok := p.est.bindings[binding.Data]; !ok {
+			p.est.bindings[binding.Data] = r
+		}
+	}
+	if info, ok := p.est.exprTS[expr.Data]; ok {
+		p.est.bindingTS[binding.Data] = info
+	}
+}
+
+// estApplyTypeArgs handles type arguments that follow an expression, as in
+// "f<T>()" or "f<T>". If a call, a "new" call or a tagged template follows,
+// the type arguments are kept for it; otherwise the expression becomes an
+// instantiation expression.
+func (p *parser) estApplyTypeArgs(left js_ast.Expr, typeArgs ast.Node, level js_ast.L, start int32) js_ast.Expr {
+	switch p.lexer.Token {
+	case js_lexer.TOpenParen, js_lexer.TNoSubstitutionTemplateLiteral, js_lexer.TTemplateHead:
+		p.est.pendingTypeArgs = typeArgs
+		return left
+	}
+	p.estNoteExpr(left, start, p.est.byteStart(typeArgs))
+	return js_ast.Expr{Loc: left.Loc, Data: &js_ast.ETSExpr{Kind: js_ast.TSExprInstantiation, Value: left, Type: typeArgs}}
+}
+
+// estTakeTypeArgs attaches pending type arguments to a call or tagged
+// template.
+func (p *parser) estTakeTypeArgs(e js_ast.E) {
+	if typeArgs := p.estTakePendingTypeArgs(); typeArgs != nil {
+		p.est.typeArgs[e] = typeArgs
+	}
+}
+
+// estTakePendingTypeArgs returns and clears the pending type arguments. A
+// call takes them before its arguments are parsed so that a call in the
+// arguments does not take them.
+func (p *parser) estTakePendingTypeArgs() ast.Node {
+	typeArgs := p.est.pendingTypeArgs
+	p.est.pendingTypeArgs = nil
+	return typeArgs
+}
+
+// estFnTypeParameters parses the type parameters of a function. They are
+// stored for the function whose parameter list starts at the next token.
+func (p *parser) estFnTypeParameters() {
+	if p.est == nil {
+		p.skipTypeScriptTypeParameters(allowConstModifier)
+		return
+	}
+	if typeParams := p.tsTypeParametersOpt(allowConstModifier); typeParams != nil {
+		p.estFnAt(p.lexer.Loc()).typeParams = typeParams
+	}
+}
+
+// estParseAngleBracketPrefix parses an expression that starts with "<" in
+// a TypeScript file that is not a TSX file: "<T>(x) => x" (an arrow
+// function with type parameters) or "<T>x" (a type assertion).
+func (p *parser) estParseAngleBracketPrefix(loc logger.Loc, level js_ast.L, errors *deferredErrors, flags exprFlag) js_ast.Expr {
+	old := p.lexer
+	if result := p.trySkipTypeScriptTypeParametersThenOpenParenWithBacktracking(); result != didNotSkipAnything {
+		// Decide between an arrow function and a type assertion of a
+		// parenthesized expression by looking for "=>" after the parameters
+		isArrow := result == definitelyTypeParameters || p.estIsArrowAfterParens()
+		p.lexer = old
+		if isArrow {
+			typeParams := p.tsTypeParametersOpt(allowConstModifier)
+			p.lexer.Expect(js_lexer.TOpenParen)
+			return p.parseParenExpr(loc, level, parenExprOpts{forceArrowFn: true, estTypeParams: typeParams})
+		}
+	}
+	p.lexer = old
+
+	// "<T>x"
+	p.lexer.Next()
+	typ := p.tsType(0)
+	p.lexer.ExpectGreaterThan(false /* isInsideJSXElement */)
+	valueStart := p.lexer.Loc().Start
+	value := p.parseExprCommon(js_ast.LPrefix, errors, flags)
+	p.estNoteExpr(value, valueStart, p.estPrevEnd())
+	return js_ast.Expr{Loc: loc, Data: &js_ast.ETSExpr{Kind: js_ast.TSExprTypeAssertion, Value: value, Type: typ}}
+}
+
+// estIsArrowAfterParens reports whether the parenthesized list at the
+// current "(" is followed by "=>" or by a return type and "=>".
+func (p *parser) estIsArrowAfterParens() (result bool) {
+	old := p.lexer
+	p.lexer.IsLogDisabled = true
+	defer func() {
+		r := recover()
+		if _, isLexerPanic := r.(js_lexer.LexerPanic); isLexerPanic {
+			result = false
+		} else if r != nil {
+			panic(r)
+		}
+		p.lexer = old
+	}()
+	depth := 0
+	for {
+		switch p.lexer.Token {
+		case js_lexer.TOpenParen, js_lexer.TOpenBracket, js_lexer.TOpenBrace:
+			depth++
+		case js_lexer.TCloseParen, js_lexer.TCloseBracket, js_lexer.TCloseBrace:
+			depth--
+		case js_lexer.TEndOfFile:
+			return false
+		}
+		p.lexer.Next()
+		if depth == 0 {
+			break
+		}
+	}
+	if p.lexer.Token == js_lexer.TEqualsGreaterThan {
+		return true
+	}
+	if p.lexer.Token == js_lexer.TColon {
+		return p.trySkipTypeScriptArrowReturnTypeWithBacktracking()
+	}
+	return false
+}
+
+// estClassIndexSignature parses the rest of an index signature in a class
+// body, "[key: string]: any;", after "[key". The member is recorded for the
+// property that starts at startLoc.
+func (p *parser) estClassIndexSignature(startLoc logger.Loc, keyRange logger.Range, key js_ast.Expr, opts propertyOpts) js_ast.Property {
+	r := p.estc.exprRange(key)
+	name, _ := p.estc.identAt(r.start)
+	param := &ast.Identifier{Name: name}
+	param.TypeAnnotation = p.tsTypeAnnotation()
+	p.tsSet(param, r.start, p.estPrevEnd())
+	p.lexer.Expect(js_lexer.TCloseBracket)
+	sig := &ast.TSIndexSignature{Parameters: []ast.Node{param}, Static: opts.isStatic, Readonly: opts.tsReadonly, Accessibility: opts.tsAccessibility}
+	if p.lexer.Token == js_lexer.TColon {
+		sig.TypeAnnotation = p.tsTypeAnnotation()
+	}
+	p.lexer.ExpectOrInsertSemicolon()
+	p.estPropAt(startLoc).member = sig
+	return js_ast.Property{Loc: startLoc, Key: key, Kind: js_ast.PropertyField}
+}
+
+// estBabel reports whether the parser runs in ESTree mode with the
+// @babel/eslint-parser flavor. That flavor rejects the syntax that Babel
+// rejects with the options Salesforce Code Analyzer passes to it: the
+// "decorators" plugin with decoratorsBeforeExport set to false, the "jsx"
+// plugin, and no other syntax plugins.
+func (p *parser) estBabel() bool {
+	return p.est != nil && p.est.flavor == ast.FlavorBabel
+}
+
+// estBabelReject adds an error for syntax that Babel rejects.
+func (p *parser) estBabelReject(r logger.Range, text string) {
+	if p.estBabel() {
+		p.log.AddError(&p.tracker, r, text)
+	}
+}
+
+// estBabelRejectPlugin adds an error for syntax that needs a Babel parser
+// plugin that Code Analyzer does not enable.
+func (p *parser) estBabelRejectPlugin(r logger.Range, plugin string) {
+	p.estBabelReject(r, "This syntax requires the Babel parser plugin \""+plugin+"\"")
+}

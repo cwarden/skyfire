@@ -9,6 +9,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	estreeast "github.com/octoberswimmer/skyfire/estree/ast"
 	"github.com/octoberswimmer/skyfire/internal/ast"
 	"github.com/octoberswimmer/skyfire/internal/compat"
 	"github.com/octoberswimmer/skyfire/internal/config"
@@ -35,6 +36,8 @@ import (
 // comment about scopesInOrder below for more information.
 type parser struct {
 	options                    Options
+	est                        *estreeState // only set in ESTree mode
+	estc                       *estConv     // only set in ESTree mode
 	log                        logger.Log
 	source                     logger.Source
 	tracker                    logger.LineColumnTracker
@@ -2175,6 +2178,11 @@ type propertyOpts struct {
 	isTSAbstract    bool
 	isClass         bool
 	classHasExtends bool
+
+	// TypeScript modifiers, recorded in ESTree mode
+	tsAccessibility string
+	tsReadonly      bool
+	tsOverride      bool
 }
 
 func (p *parser) parseProperty(startLoc logger.Loc, kind js_ast.PropertyKind, opts propertyOpts, errors *deferredErrors) (js_ast.Property, bool) {
@@ -2200,7 +2208,9 @@ func (p *parser) parseProperty(startLoc logger.Loc, kind js_ast.PropertyKind, op
 		p.lexer.Next()
 
 	case js_lexer.TPrivateIdentifier:
-		if p.options.ts.Parse && p.options.ts.Config.ExperimentalDecorators == config.True && len(opts.decorators) > 0 {
+		// typescript-estree accepts decorators on private members, so the
+		// ESTree mode does too
+		if p.options.ts.Parse && p.options.ts.Config.ExperimentalDecorators == config.True && len(opts.decorators) > 0 && p.est == nil {
 			p.log.AddError(&p.tracker, p.lexer.Range(), "TypeScript experimental decorators cannot be used on private identifiers")
 		} else if !opts.isClass {
 			p.lexer.Expected(js_lexer.TIdentifier)
@@ -2227,6 +2237,9 @@ func (p *parser) parseProperty(startLoc logger.Loc, kind js_ast.PropertyKind, op
 				}
 
 				// "[key: string]: any;"
+				if p.est != nil {
+					return p.estClassIndexSignature(startLoc, keyRange, expr, opts), true
+				}
 				p.lexer.Next()
 				p.skipTypeScriptType(js_ast.LLowest)
 				p.lexer.Expect(js_lexer.TCloseBracket)
@@ -2293,6 +2306,7 @@ func (p *parser) parseProperty(startLoc logger.Loc, kind js_ast.PropertyKind, op
 
 				case "accessor":
 					if !p.lexer.HasNewlineBefore && !opts.isAsync && opts.isClass {
+						p.estBabelRejectPlugin(nameRange, "decoratorAutoAccessors")
 						return p.parseProperty(startLoc, js_ast.PropertyAutoAccessor, opts, nil)
 					}
 
@@ -2314,6 +2328,11 @@ func (p *parser) parseProperty(startLoc logger.Loc, kind js_ast.PropertyKind, op
 						opts.tsDeclareRange = nameRange
 						scopeIndex := len(p.scopesInOrder)
 
+						if p.est != nil {
+							prop, ok := p.parseProperty(startLoc, kind, opts, nil)
+							p.estPropAt(startLoc).declare = true
+							return prop, ok
+						}
 						if prop, ok := p.parseProperty(startLoc, kind, opts, nil); ok &&
 							prop.Kind == js_ast.PropertyField && prop.ValueOrNil.Data == nil &&
 							(p.options.ts.Config.ExperimentalDecorators == config.True && len(opts.decorators) > 0) {
@@ -2351,6 +2370,11 @@ func (p *parser) parseProperty(startLoc logger.Loc, kind js_ast.PropertyKind, op
 						opts.isTSAbstract = true
 						scopeIndex := len(p.scopesInOrder)
 
+						if p.est != nil {
+							prop, ok := p.parseProperty(startLoc, kind, opts, nil)
+							p.estPropAt(startLoc).abstract = true
+							return prop, ok
+						}
 						if prop, ok := p.parseProperty(startLoc, kind, opts, nil); ok &&
 							prop.Kind == js_ast.PropertyField && prop.ValueOrNil.Data == nil &&
 							(p.options.ts.Config.ExperimentalDecorators == config.True && len(opts.decorators) > 0) {
@@ -2384,6 +2408,14 @@ func (p *parser) parseProperty(startLoc logger.Loc, kind js_ast.PropertyKind, op
 				case "private", "protected", "public", "readonly", "override":
 					// Skip over TypeScript keywords
 					if opts.isClass && p.options.ts.Parse {
+						switch raw {
+						case "readonly":
+							opts.tsReadonly = true
+						case "override":
+							opts.tsOverride = true
+						default:
+							opts.tsAccessibility = raw
+						}
 						return p.parseProperty(startLoc, kind, opts, nil)
 					}
 				}
@@ -2467,23 +2499,43 @@ func (p *parser) parseProperty(startLoc logger.Loc, kind js_ast.PropertyKind, op
 	hasDefiniteAssignmentAssertionOperator := false
 
 	if p.options.ts.Parse {
-		if opts.isClass {
+		var estInfo *estProp
+		if p.est != nil {
+			estInfo = p.estPropAt(startLoc)
+			estInfo.accessibility = opts.tsAccessibility
+			estInfo.readonly = opts.tsReadonly
+			estInfo.override = opts.tsOverride
+		}
+		if opts.isClass || p.est != nil {
 			if p.lexer.Token == js_lexer.TQuestion {
 				// "class X { foo?: number }"
 				// "class X { foo?(): number }"
 				p.lexer.Next()
+				if estInfo != nil {
+					estInfo.optional = true
+				}
 			} else if p.lexer.Token == js_lexer.TExclamation && !p.lexer.HasNewlineBefore &&
 				(kind == js_ast.PropertyField || kind == js_ast.PropertyAutoAccessor) {
 				// "class X { foo!: number }"
 				p.lexer.Next()
 				hasDefiniteAssignmentAssertionOperator = true
+				if estInfo != nil {
+					estInfo.definite = true
+				}
 			}
 		}
 
 		// "class X { foo?<T>(): T }"
 		// "const x = { foo<T>(): T {} }"
 		if !hasDefiniteAssignmentAssertionOperator && kind != js_ast.PropertyAutoAccessor {
-			hasTypeParameters = p.skipTypeScriptTypeParameters(allowConstModifier) != didNotSkipAnything
+			if p.est != nil {
+				if typeParams := p.tsTypeParametersOpt(allowConstModifier); typeParams != nil {
+					hasTypeParameters = true
+					p.estFnAt(p.lexer.Loc()).typeParams = typeParams
+				}
+			} else {
+				hasTypeParameters = p.skipTypeScriptTypeParameters(allowConstModifier) != didNotSkipAnything
+			}
 		}
 	}
 
@@ -2504,12 +2556,20 @@ func (p *parser) parseProperty(startLoc logger.Loc, kind js_ast.PropertyKind, op
 		// Parse TypeScript type annotation
 		var tsTypeAnnotation string
 		if p.options.ts.Parse && p.lexer.Token == js_lexer.TColon {
-			p.lexer.Next()
-			typeStart := int(p.lexer.Loc().Start)
-			p.skipTypeScriptType(js_ast.LLowest)
-			typeEnd := int(p.lexer.Loc().Start)
-			if typeStart < typeEnd && typeEnd <= len(p.source.Contents) {
+			if p.est != nil {
+				typeStart := int(p.lexer.Loc().Start) + 1
+				info := p.estPropAt(startLoc)
+				info.typeAnnotation = p.tsTypeAnnotation()
+				typeEnd := p.estPrevEnd()
 				tsTypeAnnotation = strings.TrimSpace(p.source.Contents[typeStart:typeEnd])
+			} else {
+				p.lexer.Next()
+				typeStart := int(p.lexer.Loc().Start)
+				p.skipTypeScriptType(js_ast.LLowest)
+				typeEnd := int(p.lexer.Loc().Start)
+				if typeStart < typeEnd && typeEnd <= len(p.source.Contents) {
+					tsTypeAnnotation = strings.TrimSpace(p.source.Contents[typeStart:typeEnd])
+				}
 			}
 		}
 
@@ -2649,7 +2709,7 @@ func (p *parser) parseProperty(startLoc logger.Loc, kind js_ast.PropertyKind, op
 		})
 
 		// "class Foo { foo(): void; foo(): void {} }"
-		if !hadBody {
+		if !hadBody && p.est == nil {
 			// Skip this property entirely
 			p.popAndDiscardScope(scopeIndex)
 			return js_ast.Property{}, false
@@ -3082,7 +3142,16 @@ func (p *parser) parseAsyncPrefixExpr(asyncRange logger.Range, level js_ast.L, f
 		// "async<T>()"
 		// "async <T>() => {}"
 		case js_lexer.TLessThan:
-			if p.options.ts.Parse && (!p.options.jsx.Parse || p.isTSArrowFnJSX()) {
+			if p.options.ts.Parse && (!p.options.jsx.Parse || p.isTSArrowFnJSX()) && p.est != nil {
+				if typeParams := p.tsTryTypeParametersThenOpenParen(); typeParams != nil {
+					p.lexer.Next()
+					return p.parseParenExpr(asyncRange.Loc, level, parenExprOpts{
+						asyncRange:    asyncRange,
+						forceArrowFn:  true,
+						estTypeParams: typeParams,
+					})
+				}
+			} else if p.options.ts.Parse && (!p.options.jsx.Parse || p.isTSArrowFnJSX()) {
 				if result := p.trySkipTypeScriptTypeParametersThenOpenParenWithBacktracking(); result != didNotSkipAnything {
 					p.lexer.Next()
 					return p.parseParenExpr(asyncRange.Loc, level, parenExprOpts{
@@ -3132,7 +3201,7 @@ func (p *parser) parseFnExpr(loc logger.Loc, isAsync bool, asyncRange logger.Ran
 
 	// Even anonymous functions can have TypeScript type parameters
 	if p.options.ts.Parse {
-		p.skipTypeScriptTypeParameters(allowConstModifier)
+		p.estFnTypeParameters()
 	}
 
 	await := allowIdent
@@ -3155,6 +3224,7 @@ func (p *parser) parseFnExpr(loc logger.Loc, isAsync bool, asyncRange logger.Ran
 }
 
 type parenExprOpts struct {
+	estTypeParams                 estreeast.Node // ESTree mode: "<T>" before the parameters
 	asyncRange                    logger.Range
 	forceArrowFn                  bool
 	isAfterQuestionAndBeforeColon bool
@@ -3211,8 +3281,18 @@ func (p *parser) parseParenExpr(loc logger.Loc, level js_ast.L, opts parenExprOp
 		// Skip over types
 		if p.options.ts.Parse && p.lexer.Token == js_lexer.TColon {
 			typeColonRange = p.lexer.Range()
-			p.lexer.Next()
-			p.skipTypeScriptType(js_ast.LLowest)
+			if p.est != nil {
+				target := item
+				if spread, ok := item.Data.(*js_ast.ESpread); ok {
+					target = spread.Value
+				}
+				info := p.estExprTS(target.Data)
+				info.typeAnnotation = p.tsTypeAnnotation()
+				info.end = p.estPrevEnd()
+			} else {
+				p.lexer.Next()
+				p.skipTypeScriptType(js_ast.LLowest)
+			}
 		}
 
 		// There may be a "=" after the type (but not after an "as" cast)
@@ -3254,6 +3334,7 @@ func (p *parser) parseParenExpr(loc logger.Loc, level js_ast.L, opts parenExprOp
 		}
 
 		var invalidLog invalidLog
+		var estReturnType estreeast.Node
 		args := []js_ast.Arg{}
 
 		if isAsync {
@@ -3288,9 +3369,16 @@ func (p *parser) parseParenExpr(loc logger.Loc, level js_ast.L, opts parenExprOp
 				isArrowFn = p.isTypeScriptArrowReturnTypeAfterQuestionAndBeforeColon(await)
 				if isArrowFn {
 					// We know this will succeed because we've already done it once above
-					p.lexer.Next()
-					p.skipTypeScriptReturnType()
+					if p.est != nil {
+						estReturnType = p.tsReturnTypeAnnotation()
+					} else {
+						p.lexer.Next()
+						p.skipTypeScriptReturnType()
+					}
 				}
+			} else if p.est != nil {
+				estReturnType = p.tsTryArrowReturnType()
+				isArrowFn = estReturnType != nil
 			} else {
 				// Otherwise, do the less expensive check
 				isArrowFn = p.trySkipTypeScriptArrowReturnTypeWithBacktracking()
@@ -3326,6 +3414,9 @@ func (p *parser) parseParenExpr(loc logger.Loc, level js_ast.L, opts parenExprOp
 			})
 			arrow.IsAsync = isAsync
 			arrow.HasRestArg = spreadRange.Len > 0
+			if p.est != nil && (opts.estTypeParams != nil || estReturnType != nil) {
+				p.est.arrows[arrow] = &estFn{typeParams: opts.estTypeParams, returnType: estReturnType, start: -1}
+			}
 			p.popScope()
 			return js_ast.Expr{Loc: loc, Data: arrow}
 		}
@@ -3362,6 +3453,10 @@ func (p *parser) parseParenExpr(loc logger.Loc, level js_ast.L, opts parenExprOp
 		}
 		value := js_ast.JoinAllWithComma(items)
 		p.markExprAsParenthesized(value, loc, isAsync)
+		if p.est != nil && len(items) > 1 {
+			// Record the range inside the parentheses first
+			p.estNoteExpr(value, p.estOuterStart(items[0]), p.estOuterEnd(items[len(items)-1]))
+		}
 		return value
 	}
 
@@ -3408,6 +3503,14 @@ func (p *parser) convertExprToBindingAndInitializer(
 // way we can potentially keep this as an expression if it turns out it's not
 // needed as a binding after all.
 func (p *parser) convertExprToBinding(expr js_ast.Expr, invalidLog invalidLog) (js_ast.Binding, invalidLog) {
+	binding, invalidLog := p.convertExprToBindingImpl(expr, invalidLog)
+	if p.est != nil && binding.Data != nil {
+		p.estCopyExprToBinding(expr, binding)
+	}
+	return binding, invalidLog
+}
+
+func (p *parser) convertExprToBindingImpl(expr js_ast.Expr, invalidLog invalidLog) (js_ast.Binding, invalidLog) {
 	switch e := expr.Data.(type) {
 	case *js_ast.EMissing:
 		return js_ast.Binding{Loc: expr.Loc, Data: js_ast.BMissingShared}, invalidLog
@@ -3516,12 +3619,13 @@ func (p *parser) parsePrefix(level js_ast.L, errors *deferredErrors, flags exprF
 
 		switch p.lexer.Token {
 		case js_lexer.TOpenParen:
-			if level < js_ast.LCall && p.fnOrArrowDataParse.allowSuperCall {
+			// @babel/eslint-parser sets allowSuperOutsideMethod
+			if level < js_ast.LCall && (p.fnOrArrowDataParse.allowSuperCall || p.estBabel()) {
 				return js_ast.Expr{Loc: loc, Data: js_ast.ESuperShared}
 			}
 
 		case js_lexer.TDot, js_lexer.TOpenBracket:
-			if p.fnOrArrowDataParse.allowSuperProperty {
+			if p.fnOrArrowDataParse.allowSuperProperty || p.estBabel() {
 				return js_ast.Expr{Loc: loc, Data: js_ast.ESuperShared}
 			}
 		}
@@ -3836,6 +3940,11 @@ func (p *parser) parsePrefix(level js_ast.L, errors *deferredErrors, flags exprF
 		}
 
 		target := p.parseExprWithFlags(js_ast.LMember, flags)
+		var estTypeArgs estreeast.Node
+		if p.est != nil {
+			estTypeArgs = p.est.pendingTypeArgs
+			p.est.pendingTypeArgs = nil
+		}
 		args := []js_ast.Expr{}
 		var closeParenLoc logger.Loc
 		var isMultiLine bool
@@ -3844,12 +3953,16 @@ func (p *parser) parsePrefix(level js_ast.L, errors *deferredErrors, flags exprF
 			args, closeParenLoc, isMultiLine = p.parseCallArgs()
 		}
 
-		return js_ast.Expr{Loc: loc, Data: &js_ast.ENew{
+		newExpr := &js_ast.ENew{
 			Target:        target,
 			Args:          args,
 			CloseParenLoc: closeParenLoc,
 			IsMultiLine:   isMultiLine,
-		}}
+		}
+		if estTypeArgs != nil {
+			p.est.typeArgs[newExpr] = estTypeArgs
+		}
+		return js_ast.Expr{Loc: loc, Data: newExpr}
 
 	case js_lexer.TOpenBracket:
 		p.lexer.Next()
@@ -4042,9 +4155,14 @@ func (p *parser) parsePrefix(level js_ast.L, errors *deferredErrors, flags exprF
 		//     <A>(x) => {}
 
 		if p.options.ts.Parse && p.options.jsx.Parse && p.isTSArrowFnJSX() {
-			p.skipTypeScriptTypeParameters(allowConstModifier)
+			var estTypeParams estreeast.Node
+			if p.est != nil {
+				estTypeParams = p.tsTypeParametersOpt(allowConstModifier)
+			} else {
+				p.skipTypeScriptTypeParameters(allowConstModifier)
+			}
 			p.lexer.Expect(js_lexer.TOpenParen)
-			return p.parseParenExpr(loc, level, parenExprOpts{forceArrowFn: true})
+			return p.parseParenExpr(loc, level, parenExprOpts{forceArrowFn: true, estTypeParams: estTypeParams})
 		}
 
 		// Print a friendly error message when parsing JSX as JavaScript
@@ -4085,6 +4203,10 @@ func (p *parser) parsePrefix(level js_ast.L, errors *deferredErrors, flags exprF
 			if p.options.ts.NoAmbiguousLessThan && !p.isTSArrowFnJSX() {
 				p.log.AddError(&p.tracker, p.lexer.Range(),
 					"This syntax is not allowed in files with the \".mts\" or \".cts\" extension")
+			}
+
+			if p.est != nil {
+				return p.estParseAngleBracketPrefix(loc, level, errors, flags)
 			}
 
 			// "<T>(x)"
@@ -4175,10 +4297,12 @@ func (p *parser) parseImportExpr(loc logger.Loc, level js_ast.L) js_ast.Expr {
 			return js_ast.Expr{Loc: loc, Data: &js_ast.EImportMeta{RangeLen: p.esmImportMeta.Len}}
 		} else if p.lexer.IsContextualKeyword("defer") {
 			p.markSyntaxFeature(compat.ImportDefer, p.lexer.Range())
+			p.estBabelRejectPlugin(p.lexer.Range(), "deferredImportEvaluation")
 			phase = ast.DeferPhase
 			p.lexer.Next()
 		} else if p.lexer.IsContextualKeyword("source") {
 			p.markSyntaxFeature(compat.ImportSource, p.lexer.Range())
+			p.estBabelRejectPlugin(p.lexer.Range(), "sourcePhaseImports")
 			phase = ast.SourcePhase
 			p.lexer.Next()
 		} else {
@@ -4241,7 +4365,11 @@ func (p *parser) parseExprWithFlags(level js_ast.L, flags exprFlag) js_ast.Expr 
 
 func (p *parser) parseExprCommon(level js_ast.L, errors *deferredErrors, flags exprFlag) js_ast.Expr {
 	lexerCommentFlags := p.lexer.HasCommentBefore
+	estStart := p.lexer.Loc().Start
 	expr := p.parsePrefix(level, errors, flags)
+	if p.est != nil {
+		p.estNoteExpr(expr, estStart, p.estPrevEnd())
+	}
 
 	if (lexerCommentFlags&(js_lexer.PureCommentBefore|js_lexer.NoSideEffectsCommentBefore)) != 0 && !p.options.ignoreDCEAnnotations {
 		if (lexerCommentFlags & js_lexer.NoSideEffectsCommentBefore) != 0 {
@@ -4258,7 +4386,7 @@ func (p *parser) parseExprCommon(level js_ast.L, errors *deferredErrors, flags e
 		// NewExpression. So in "/* @__PURE__ */ a().b() + c()" the comment applies
 		// to the expression "a().b()".
 		if (lexerCommentFlags&js_lexer.PureCommentBefore) != 0 && level < js_ast.LCall {
-			expr = p.parseSuffix(expr, js_ast.LCall-1, errors, flags)
+			expr = p.parseSuffixFrom(expr, js_ast.LCall-1, errors, flags, estStart)
 			switch e := expr.Data.(type) {
 			case *js_ast.ECall:
 				e.CanBeUnwrappedIfUnused = true
@@ -4268,13 +4396,41 @@ func (p *parser) parseExprCommon(level js_ast.L, errors *deferredErrors, flags e
 		}
 	}
 
-	return p.parseSuffix(expr, level, errors, flags)
+	return p.parseSuffixFrom(expr, level, errors, flags, estStart)
 }
 
 func (p *parser) parseSuffix(left js_ast.Expr, level js_ast.L, errors *deferredErrors, flags exprFlag) js_ast.Expr {
+	if p.est == nil {
+		return p.parseSuffixImpl(left, level, errors, flags, -1)
+	}
+	if _, ok := p.est.exprs[left.Data]; !ok {
+		p.estNoteExpr(left, left.Loc.Start, p.estPrevEnd())
+	}
+	return p.parseSuffixFrom(left, level, errors, flags, p.estOuterStart(left))
+}
+
+// parseSuffixFrom is parseSuffix for a "left" expression that starts at
+// estStart, including any parentheses around it. The expressions built by
+// the suffix loop all start there.
+func (p *parser) parseSuffixFrom(left js_ast.Expr, level js_ast.L, errors *deferredErrors, flags exprFlag, estStart int32) js_ast.Expr {
+	if p.est == nil {
+		return p.parseSuffixImpl(left, level, errors, flags, -1)
+	}
+	result := p.parseSuffixImpl(left, level, errors, flags, estStart)
+	p.estNoteExpr(result, estStart, p.estPrevEnd())
+	return result
+}
+
+func (p *parser) parseSuffixImpl(left js_ast.Expr, level js_ast.L, errors *deferredErrors, flags exprFlag, estStart int32) js_ast.Expr {
 	optionalChain := js_ast.OptionalChainNone
+	estLast := left.Data
 
 	for {
+		if p.est != nil && left.Data != estLast {
+			p.estNoteExpr(left, estStart, p.estPrevEnd())
+			estLast = left.Data
+		}
+
 		if p.lexer.Loc() == p.afterArrowBodyLoc {
 			for {
 				switch p.lexer.Token {
@@ -4393,7 +4549,12 @@ func (p *parser) parseSuffix(left js_ast.Expr, level js_ast.L, errors *deferredE
 				if !p.options.ts.Parse {
 					p.lexer.Expected(js_lexer.TIdentifier)
 				}
-				p.skipTypeScriptTypeArguments(skipTypeScriptTypeArgumentsOpts{})
+				var estTypeArgs estreeast.Node
+				if p.est != nil {
+					estTypeArgs = p.tsTypeArgumentsOpt(false)
+				} else {
+					p.skipTypeScriptTypeArguments(skipTypeScriptTypeArgumentsOpts{})
+				}
 				if p.lexer.Token != js_lexer.TOpenParen {
 					p.lexer.Expected(js_lexer.TOpenParen)
 				}
@@ -4413,6 +4574,9 @@ func (p *parser) parseSuffix(left js_ast.Expr, level js_ast.L, errors *deferredE
 					IsMultiLine:   isMultiLine,
 					Kind:          kind,
 				}}
+				if estTypeArgs != nil {
+					p.est.typeArgs[left.Data] = estTypeArgs
+				}
 
 			default:
 				if p.lexer.Token == js_lexer.TPrivateIdentifier {
@@ -4458,6 +4622,9 @@ func (p *parser) parseSuffix(left js_ast.Expr, level js_ast.L, errors *deferredE
 				HeadRaw:                        headRaw,
 				TagWasOriginallyPropertyAccess: js_ast.IsPropertyAccess(left),
 			}}
+			if p.est != nil {
+				p.estTakeTypeArgs(left.Data)
+			}
 
 		case js_lexer.TTemplateHead:
 			if oldOptionalChain != js_ast.OptionalChainNone {
@@ -4465,6 +4632,10 @@ func (p *parser) parseSuffix(left js_ast.Expr, level js_ast.L, errors *deferredE
 			}
 			headLoc := p.lexer.Loc()
 			headCooked, headRaw := p.lexer.CookedAndRawTemplateContents()
+			var estTypeArgs estreeast.Node
+			if p.est != nil {
+				estTypeArgs = p.estTakePendingTypeArgs()
+			}
 			parts, _ := p.parseTemplateParts(true /* includeRaw */)
 			left = js_ast.Expr{Loc: left.Loc, Data: &js_ast.ETemplate{
 				TagOrNil:                       left,
@@ -4474,6 +4645,9 @@ func (p *parser) parseSuffix(left js_ast.Expr, level js_ast.L, errors *deferredE
 				Parts:                          parts,
 				TagWasOriginallyPropertyAccess: js_ast.IsPropertyAccess(left),
 			}}
+			if estTypeArgs != nil {
+				p.est.typeArgs[left.Data] = estTypeArgs
+			}
 
 		case js_lexer.TOpenBracket:
 			// When parsing a decorator, ignore EIndex expressions since they may be
@@ -4516,6 +4690,10 @@ func (p *parser) parseSuffix(left js_ast.Expr, level js_ast.L, errors *deferredE
 			if js_ast.IsPropertyAccess(left) {
 				kind = js_ast.TargetWasOriginallyPropertyAccess
 			}
+			var estTypeArgs estreeast.Node
+			if p.est != nil {
+				estTypeArgs = p.estTakePendingTypeArgs()
+			}
 			args, closeParenLoc, isMultiLine := p.parseCallArgs()
 			left = js_ast.Expr{Loc: left.Loc, Data: &js_ast.ECall{
 				Target:        left,
@@ -4525,6 +4703,9 @@ func (p *parser) parseSuffix(left js_ast.Expr, level js_ast.L, errors *deferredE
 				IsMultiLine:   isMultiLine,
 				Kind:          kind,
 			}}
+			if estTypeArgs != nil {
+				p.est.typeArgs[left.Data] = estTypeArgs
+			}
 			optionalChain = oldOptionalChain
 
 		case js_lexer.TQuestion:
@@ -4541,6 +4722,11 @@ func (p *parser) parseSuffix(left js_ast.Expr, level js_ast.L, errors *deferredE
 				p.lexer.Token == js_lexer.TCloseParen || p.lexer.Token == js_lexer.TComma) {
 				if errors == nil {
 					p.lexer.Unexpected()
+				}
+				if p.est != nil {
+					info := p.estExprTS(left.Data)
+					info.optional = true
+					info.end = p.estPrevEnd()
 				}
 				errors.invalidExprAfterQuestion = p.lexer.Range()
 				return left
@@ -4567,6 +4753,9 @@ func (p *parser) parseSuffix(left js_ast.Expr, level js_ast.L, errors *deferredE
 				p.lexer.Unexpected()
 			}
 			p.lexer.Next()
+			if p.est != nil {
+				left = js_ast.Expr{Loc: left.Loc, Data: &js_ast.ETSExpr{Kind: js_ast.TSExprNonNull, Value: left}}
+			}
 			optionalChain = oldOptionalChain
 
 		case js_lexer.TMinusMinus:
@@ -4706,7 +4895,13 @@ func (p *parser) parseSuffix(left js_ast.Expr, level js_ast.L, errors *deferredE
 			// TypeScript allows type arguments to be specified with angle brackets
 			// inside an expression. Unlike in other languages, this unfortunately
 			// appears to require backtracking to parse.
-			if p.options.ts.Parse && p.trySkipTypeArgumentsInExpressionWithBacktracking() {
+			if p.options.ts.Parse && p.est != nil {
+				if typeArgs := p.tsTryTypeArgumentsInExpression(); typeArgs != nil {
+					left = p.estApplyTypeArgs(left, typeArgs, level, estStart)
+					optionalChain = oldOptionalChain
+					continue
+				}
+			} else if p.options.ts.Parse && p.trySkipTypeArgumentsInExpressionWithBacktracking() {
 				optionalChain = oldOptionalChain
 				continue
 			}
@@ -4742,7 +4937,13 @@ func (p *parser) parseSuffix(left js_ast.Expr, level js_ast.L, errors *deferredE
 			// TypeScript allows type arguments to be specified with angle brackets
 			// inside an expression. Unlike in other languages, this unfortunately
 			// appears to require backtracking to parse.
-			if p.options.ts.Parse && p.trySkipTypeArgumentsInExpressionWithBacktracking() {
+			if p.options.ts.Parse && p.est != nil {
+				if typeArgs := p.tsTryTypeArgumentsInExpression(); typeArgs != nil {
+					left = p.estApplyTypeArgs(left, typeArgs, level, estStart)
+					optionalChain = oldOptionalChain
+					continue
+				}
+			} else if p.options.ts.Parse && p.trySkipTypeArgumentsInExpressionWithBacktracking() {
 				optionalChain = oldOptionalChain
 				continue
 			}
@@ -4818,6 +5019,9 @@ func (p *parser) parseSuffix(left js_ast.Expr, level js_ast.L, errors *deferredE
 
 			// Prevent "||" inside "??" from the left
 			if level < js_ast.LNullishCoalescing {
+				if p.est != nil {
+					p.estNoteExpr(left, estStart, p.estPrevEnd())
+				}
 				left = p.parseSuffix(left, js_ast.LNullishCoalescing+1, nil, flags)
 				if p.lexer.Token == js_lexer.TQuestionQuestion {
 					p.logNullishCoalescingErrorPrecedenceError("||")
@@ -4846,6 +5050,9 @@ func (p *parser) parseSuffix(left js_ast.Expr, level js_ast.L, errors *deferredE
 
 			// Prevent "&&" inside "??" from the left
 			if level < js_ast.LNullishCoalescing {
+				if p.est != nil {
+					p.estNoteExpr(left, estStart, p.estPrevEnd())
+				}
 				left = p.parseSuffix(left, js_ast.LNullishCoalescing+1, nil, flags)
 				if p.lexer.Token == js_lexer.TQuestionQuestion {
 					p.logNullishCoalescingErrorPrecedenceError("&&")
@@ -4962,8 +5169,28 @@ func (p *parser) parseSuffix(left js_ast.Expr, level js_ast.L, errors *deferredE
 		default:
 			// Handle the TypeScript "as"/"satisfies" operator
 			if p.options.ts.Parse && level < js_ast.LCompare && !p.lexer.HasNewlineBefore && (p.lexer.IsContextualKeyword("as") || p.lexer.IsContextualKeyword("satisfies")) {
-				p.lexer.Next()
-				p.skipTypeScriptType(js_ast.LLowest)
+				if p.est != nil {
+					kind := js_ast.TSExprAs
+					if p.lexer.IsContextualKeyword("satisfies") {
+						kind = js_ast.TSExprSatisfies
+					}
+					p.lexer.Next()
+					var typ estreeast.Node
+					if kind == js_ast.TSExprAs && p.lexer.Token == js_lexer.TConst {
+						// "x as const"
+						r := p.lexer.Range()
+						p.lexer.Next()
+						name := p.tsSet(&estreeast.Identifier{Name: "const"}, r.Loc.Start, r.End())
+						typ = p.tsSet(&estreeast.TSTypeReference{TypeName: name}, r.Loc.Start, r.End())
+					} else {
+						typ = p.tsType(0)
+					}
+					p.estNoteExpr(left, estStart, p.estPrevEnd())
+					left = js_ast.Expr{Loc: left.Loc, Data: &js_ast.ETSExpr{Kind: kind, Value: left, Type: typ}}
+				} else {
+					p.lexer.Next()
+					p.skipTypeScriptType(js_ast.LLowest)
+				}
 
 				// These tokens are not allowed to follow a cast expression. This isn't
 				// an outright error because it may be on a new line, in which case it's
@@ -5230,6 +5457,10 @@ func (p *parser) parseJSXElement(loc logger.Loc) js_ast.Expr {
 
 	// Parse the tag
 	startRange, startText, startTagOrNil := p.parseJSXTag()
+	var estInfo *estJSX
+	if p.est != nil {
+		estInfo = &estJSX{}
+	}
 
 	// The tag may have TypeScript type arguments: "<Foo<T>/>"
 	if p.options.ts.Parse {
@@ -5237,7 +5468,11 @@ func (p *parser) parseJSXElement(loc logger.Loc) js_ast.Expr {
 		// js_lexer.NextInsideJSXElement() after we hit the closing ">". The next
 		// token after the ">" might be an attribute name with a dash in it
 		// like this: "<Foo<T> data-disabled/>"
-		p.skipTypeScriptTypeArguments(skipTypeScriptTypeArgumentsOpts{isInsideJSXElement: true})
+		if estInfo != nil {
+			estInfo.typeArgs = p.tsTypeArgumentsOpt(true)
+		} else {
+			p.skipTypeScriptTypeArguments(skipTypeScriptTypeArgumentsOpts{isInsideJSXElement: true})
+		}
 	}
 
 	// Parse attributes
@@ -5255,6 +5490,7 @@ func (p *parser) parseJSXElement(loc logger.Loc) js_ast.Expr {
 			case js_lexer.TIdentifier:
 				// Parse the key
 				keyRange, keyName := p.parseJSXNamespacedName()
+				var estValueRange estRange
 				var key js_ast.Expr
 				if p.isMangledProp(keyName.String) && !strings.ContainsRune(keyName.String, ':') {
 					key = js_ast.Expr{Loc: keyRange.Loc, Data: &js_ast.ENameOfSymbol{Ref: p.storeNameInRef(keyName)}}
@@ -5297,10 +5533,15 @@ func (p *parser) parseJSXElement(loc logger.Loc) js_ast.Expr {
 						p.lexer.NextInsideJSXElement()
 					} else {
 						// Use Expect() not ExpectInsideJSXElement() so we can parse expression tokens
+						estValueRange.start = p.lexer.Loc().Start
 						p.lexer.Expect(js_lexer.TOpenBrace)
 						value = p.parseExpr(js_ast.LLowest)
 						p.lexer.ExpectInsideJSXElement(js_lexer.TCloseBrace)
+						estValueRange.end = p.estPrevEnd()
 					}
+				}
+				if estInfo != nil {
+					estInfo.attrs = append(estInfo.attrs, estJSXAttr{r: estRange{keyRange.Loc.Start, p.estPrevEnd()}, valueRange: estValueRange})
 				}
 
 				// Add a property
@@ -5312,6 +5553,8 @@ func (p *parser) parseJSXElement(loc logger.Loc) js_ast.Expr {
 				})
 
 			case js_lexer.TOpenBrace:
+				estStart := p.lexer.Loc().Start
+
 				// Use Next() not ExpectInsideJSXElement() so we can parse "..."
 				p.lexer.Next()
 				dotLoc := p.saveExprCommentsHere()
@@ -5325,6 +5568,9 @@ func (p *parser) parseJSXElement(loc logger.Loc) js_ast.Expr {
 
 				// Use NextInsideJSXElement() not Next() so we can parse ">>" as ">"
 				p.lexer.NextInsideJSXElement()
+				if estInfo != nil {
+					estInfo.attrs = append(estInfo.attrs, estJSXAttr{r: estRange{estStart, p.estPrevEnd()}})
+				}
 
 			default:
 				break parseAttributes
@@ -5404,12 +5650,18 @@ func (p *parser) parseJSXElement(loc logger.Loc) js_ast.Expr {
 		if p.lexer.Token != js_lexer.TGreaterThan {
 			p.lexer.Expected(js_lexer.TGreaterThan)
 		}
-		return js_ast.Expr{Loc: loc, Data: &js_ast.EJSXElement{
+		element := &js_ast.EJSXElement{
 			TagOrNil:        startTagOrNil,
 			Properties:      properties,
 			CloseLoc:        closeLoc,
 			IsTagSingleLine: isSingleLine,
-		}}
+		}
+		if estInfo != nil {
+			estInfo.openEnd = p.lexer.Range().End()
+			estInfo.closeStart = -1
+			p.est.jsx[element] = estInfo
+		}
+		return js_ast.Expr{Loc: loc, Data: element}
 	}
 
 	// Attempt to provide a better error message for people incorrectly trying to
@@ -5430,6 +5682,10 @@ func (p *parser) parseJSXElement(loc logger.Loc) js_ast.Expr {
 		}()
 	}
 
+	if estInfo != nil {
+		estInfo.openEnd = p.lexer.Range().End()
+	}
+
 	// Use ExpectJSXElementChild() so we parse child strings
 	p.lexer.ExpectJSXElementChild(js_lexer.TGreaterThan)
 
@@ -5448,6 +5704,8 @@ func (p *parser) parseJSXElement(loc logger.Loc) js_ast.Expr {
 			p.lexer.NextJSXElementChild()
 
 		case js_lexer.TOpenBrace:
+			estStart := p.lexer.Loc().Start
+
 			// Use Next() instead of NextJSXElementChild() here since the next token is an expression
 			p.lexer.Next()
 
@@ -5473,6 +5731,12 @@ func (p *parser) parseJSXElement(loc logger.Loc) js_ast.Expr {
 
 			// Use ExpectJSXElementChild() so we parse child strings
 			p.lexer.ExpectJSXElementChild(js_lexer.TCloseBrace)
+			if estInfo != nil {
+				for len(estInfo.children) < len(nullableChildren)-1 {
+					estInfo.children = append(estInfo.children, estRange{-1, -1})
+				}
+				estInfo.children = append(estInfo.children, estRange{estStart, p.estPrevEnd()})
+			}
 
 		case js_lexer.TLessThan:
 			lessThanLoc := p.lexer.Loc()
@@ -5508,13 +5772,22 @@ func (p *parser) parseJSXElement(loc logger.Loc) js_ast.Expr {
 				p.lexer.Expected(js_lexer.TGreaterThan)
 			}
 
-			return js_ast.Expr{Loc: loc, Data: &js_ast.EJSXElement{
+			element := &js_ast.EJSXElement{
 				TagOrNil:         startTagOrNil,
 				Properties:       properties,
 				NullableChildren: nullableChildren,
 				CloseLoc:         lessThanLoc,
 				IsTagSingleLine:  isSingleLine,
-			}}
+			}
+			if estInfo != nil {
+				estInfo.closeStart = lessThanLoc.Start
+				estInfo.closeEnd = p.lexer.Range().End()
+				for len(estInfo.children) < len(nullableChildren) {
+					estInfo.children = append(estInfo.children, estRange{-1, -1})
+				}
+				p.est.jsx[element] = estInfo
+			}
+			return js_ast.Expr{Loc: loc, Data: element}
 
 		case js_lexer.TEndOfFile:
 			startTag := tagOrFragmentHelpText(startText)
@@ -5591,12 +5864,24 @@ func (p *parser) parseAndDeclareDecls(kind ast.SymbolKind, opts parseStmtOpts) [
 			isDefiniteAssignmentAssertion := p.lexer.Token == js_lexer.TExclamation && !p.lexer.HasNewlineBefore
 			if isDefiniteAssignmentAssertion {
 				p.lexer.Next()
+				if p.est != nil {
+					p.estBindingTS(local.Data).definite = true
+				}
 			}
 
 			// "let foo: number"
 			if isDefiniteAssignmentAssertion || p.lexer.Token == js_lexer.TColon {
-				p.lexer.Expect(js_lexer.TColon)
-				p.skipTypeScriptType(js_ast.LLowest)
+				if p.est != nil {
+					if p.lexer.Token != js_lexer.TColon {
+						p.lexer.Expect(js_lexer.TColon)
+					}
+					info := p.estBindingTS(local.Data)
+					info.typeAnnotation = p.tsTypeAnnotation()
+					info.end = p.estPrevEnd()
+				} else {
+					p.lexer.Expect(js_lexer.TColon)
+					p.skipTypeScriptType(js_ast.LLowest)
+				}
 			}
 		}
 
@@ -5647,6 +5932,10 @@ func (p *parser) parseAndDeclareDecls(kind ast.SymbolKind, opts parseStmtOpts) [
 }
 
 func (p *parser) requireInitializers(kind js_ast.LocalKind, decls []js_ast.Decl) {
+	// TypeScript's parser accepts these, and declaration files depend on it
+	if p.est != nil && p.options.ts.Parse {
+		return
+	}
 	for _, d := range decls {
 		if d.ValueOrNil.Data == nil {
 			what := "constant"
@@ -5772,15 +6061,29 @@ func (p *parser) parseImportClause() ([]js_ast.ClauseItem, bool) {
 				// "import { type xx as yy } from 'mod'"
 				// "import { type if as yy } from 'mod'"
 				// "import { type 'xx' as yy } from 'mod'"
-				p.parseClauseAlias("import")
+				typeAliasLoc := p.lexer.Loc()
+				typeAlias := p.parseClauseAlias("import")
+				typeName := ast.LocRef{Loc: typeAliasLoc, Ref: p.storeNameInRef(typeAlias)}
+				typeOriginalName := typeAlias
 				p.lexer.Next()
 
 				if p.lexer.IsContextualKeyword("as") {
 					p.lexer.Next()
+					typeOriginalName = p.lexer.Identifier
+					typeName = ast.LocRef{Loc: p.lexer.Loc(), Ref: p.storeNameInRef(typeOriginalName)}
 					p.lexer.Expect(js_lexer.TIdentifier)
 				} else if !isIdentifier {
 					// An import where the name is a keyword must have an alias
 					p.lexer.ExpectedString("\"as\"")
+				}
+				if p.est != nil {
+					items = append(items, js_ast.ClauseItem{
+						Alias:        typeAlias.String,
+						AliasLoc:     typeAliasLoc,
+						Name:         typeName,
+						OriginalName: typeOriginalName.String,
+					})
+					p.est.clauseTS[typeAliasLoc] = &estClause{kind: "type"}
 				}
 			}
 		} else {
@@ -5913,13 +6216,26 @@ func (p *parser) parseExportClause() ([]js_ast.ClauseItem, bool) {
 				// "export { type default as if } from 'path'"
 				// "export { type xx as 'yy' }"
 				// "export { type 'xx' } from 'mod'"
-				p.parseClauseAlias("export")
+				typeAlias := p.parseClauseAlias("export")
+				typeAliasLoc := p.lexer.Loc()
+				typeName := ast.LocRef{Loc: typeAliasLoc, Ref: p.storeNameInRef(typeAlias)}
+				typeOriginalName := typeAlias
 				p.lexer.Next()
 
 				if p.lexer.IsContextualKeyword("as") {
 					p.lexer.Next()
-					p.parseClauseAlias("export")
+					typeAlias = p.parseClauseAlias("export")
+					typeAliasLoc = p.lexer.Loc()
 					p.lexer.Next()
+				}
+				if p.est != nil {
+					items = append(items, js_ast.ClauseItem{
+						Alias:        typeAlias.String,
+						AliasLoc:     typeAliasLoc,
+						Name:         typeName,
+						OriginalName: typeOriginalName.String,
+					})
+					p.est.clauseTS[typeName.Loc] = &estClause{kind: "type"}
 				}
 			}
 		} else {
@@ -5971,6 +6287,16 @@ type parseBindingOpts struct {
 }
 
 func (p *parser) parseBinding(opts parseBindingOpts) js_ast.Binding {
+	if p.est == nil {
+		return p.parseBindingImpl(opts)
+	}
+	start := p.lexer.Loc().Start
+	binding := p.parseBindingImpl(opts)
+	p.estNoteBinding(binding, start, p.estPrevEnd())
+	return binding
+}
+
+func (p *parser) parseBindingImpl(opts parseBindingOpts) js_ast.Binding {
 	loc := p.lexer.Loc()
 
 	switch p.lexer.Token {
@@ -6160,10 +6486,14 @@ func (p *parser) parseFn(
 	for p.lexer.Token != js_lexer.TCloseParen {
 		// Skip over "this" type annotations
 		if p.options.ts.Parse && p.lexer.Token == js_lexer.TThis {
-			p.lexer.Next()
-			if p.lexer.Token == js_lexer.TColon {
+			if p.est != nil {
+				p.estFnAt(fn.OpenParenLoc).thisParam = p.tsParam()
+			} else {
 				p.lexer.Next()
-				p.skipTypeScriptType(js_ast.LLowest)
+				if p.lexer.Token == js_lexer.TColon {
+					p.lexer.Next()
+					p.skipTypeScriptType(js_ast.LLowest)
+				}
 			}
 			if p.lexer.Token != js_lexer.TComma {
 				break
@@ -6239,18 +6569,21 @@ func (p *parser) parseFn(
 		isTypeScriptCtorField := false
 		isIdentifier := p.lexer.Token == js_lexer.TIdentifier
 		text := p.lexer.Identifier.String
+		estParamStart := p.lexer.Loc().Start
+		var estModifiers []string
 		arg := p.parseBinding(parseBindingOpts{})
 
 		if p.options.ts.Parse {
 			// Skip over TypeScript accessibility modifiers, which turn this argument
 			// into a class field when used inside a class constructor. This is known
 			// as a "parameter property" in TypeScript.
-			if isIdentifier && data.isConstructor {
+			if isIdentifier && (data.isConstructor || p.est != nil) {
 				for p.lexer.Token == js_lexer.TIdentifier || p.lexer.Token == js_lexer.TOpenBrace || p.lexer.Token == js_lexer.TOpenBracket {
 					if text != "public" && text != "private" && text != "protected" && text != "readonly" && text != "override" {
 						break
 					}
 					isTypeScriptCtorField = true
+					estModifiers = append(estModifiers, text)
 
 					// TypeScript requires an identifier binding
 					if p.lexer.Token != js_lexer.TIdentifier {
@@ -6263,15 +6596,43 @@ func (p *parser) parseFn(
 				}
 			}
 
+			var estInfo *estBinding
+			if p.est != nil {
+				estInfo = p.estBindingTS(arg.Data)
+				if len(estModifiers) > 0 {
+					estInfo.paramProp = true
+					estInfo.paramStart = estParamStart
+					for _, m := range estModifiers {
+						switch m {
+						case "readonly":
+							estInfo.readonly = true
+						case "override":
+							estInfo.override = true
+						default:
+							estInfo.accessibility = m
+						}
+					}
+				}
+			}
+
 			// "function foo(a?) {}"
 			if p.lexer.Token == js_lexer.TQuestion {
 				p.lexer.Next()
+				if estInfo != nil {
+					estInfo.optional = true
+					estInfo.end = p.estPrevEnd()
+				}
 			}
 
 			// "function foo(a: any) {}"
 			if p.lexer.Token == js_lexer.TColon {
-				p.lexer.Next()
-				p.skipTypeScriptType(js_ast.LLowest)
+				if estInfo != nil {
+					estInfo.typeAnnotation = p.tsTypeAnnotation()
+					estInfo.end = p.estPrevEnd()
+				} else {
+					p.lexer.Next()
+					p.skipTypeScriptType(js_ast.LLowest)
+				}
 			}
 		}
 
@@ -6323,13 +6684,20 @@ func (p *parser) parseFn(
 
 	// "function foo(): any {}"
 	if p.options.ts.Parse && p.lexer.Token == js_lexer.TColon {
-		p.lexer.Next()
-		p.skipTypeScriptReturnType()
+		if p.est != nil {
+			p.estFnAt(fn.OpenParenLoc).returnType = p.tsReturnTypeAnnotation()
+		} else {
+			p.lexer.Next()
+			p.skipTypeScriptReturnType()
+		}
 	}
 
 	// "function foo(): any;"
 	if data.allowMissingBodyForTypeScript && p.lexer.Token != js_lexer.TOpenBrace {
 		p.lexer.ExpectOrInsertSemicolon()
+		if p.est != nil {
+			p.estFnAt(fn.OpenParenLoc).end = p.estPrevEnd()
+		}
 		return
 	}
 
@@ -6390,12 +6758,19 @@ func (p *parser) parseClassStmt(loc logger.Loc, opts parseStmtOpts) js_ast.Stmt 
 	}
 
 	// Even anonymous classes can have TypeScript type parameters
+	var estTypeParams estreeast.Node
 	if p.options.ts.Parse {
-		p.skipTypeScriptTypeParameters(allowInOutVarianceAnnotations | allowConstModifier)
+		if p.est != nil {
+			estTypeParams = p.tsTypeParametersOpt(allowInOutVarianceAnnotations | allowConstModifier)
+		} else {
+			p.skipTypeScriptTypeParameters(allowInOutVarianceAnnotations | allowConstModifier)
+		}
 	}
 
 	classOpts := parseClassOpts{
 		isTypeScriptDeclare: opts.isTypeScriptDeclare,
+		estTypeParams:       estTypeParams,
+		estAbstract:         opts.isTSAbstractClass,
 	}
 	if opts.deferredDecorators != nil {
 		classOpts.decorators = opts.deferredDecorators.decorators
@@ -6408,6 +6783,10 @@ func (p *parser) parseClassStmt(loc logger.Loc, opts parseStmtOpts) js_ast.Stmt 
 
 		if opts.isNamespaceScope && opts.isExport {
 			p.hasNonLocalExportDeclareInsideNamespace = true
+		}
+
+		if p.est != nil {
+			return p.estDeclareClass(loc, class, opts)
 		}
 
 		// Remember that this was a "declare class" so we can allow decorators on it
@@ -6443,7 +6822,11 @@ func (p *parser) parseClassExpr(decorators []js_ast.Decorator) js_ast.Expr {
 
 	// Even anonymous classes can have TypeScript type parameters
 	if p.options.ts.Parse {
-		p.skipTypeScriptTypeParameters(allowInOutVarianceAnnotations | allowConstModifier)
+		if p.est != nil {
+			opts.estTypeParams = p.tsTypeParametersOpt(allowInOutVarianceAnnotations | allowConstModifier)
+		} else {
+			p.skipTypeScriptTypeParameters(allowInOutVarianceAnnotations | allowConstModifier)
+		}
 	}
 
 	class := p.parseClass(classKeyword, name, opts)
@@ -6456,12 +6839,17 @@ type parseClassOpts struct {
 	decorators          []js_ast.Decorator
 	decoratorContext    decoratorContextFlags
 	isTypeScriptDeclare bool
+
+	// ESTree mode
+	estTypeParams estreeast.Node
+	estAbstract   bool
 }
 
 // By the time we call this, the identifier and type parameters have already
 // been parsed. We need to start parsing from the "extends" clause.
 func (p *parser) parseClass(classKeyword logger.Range, name *ast.LocRef, classOpts parseClassOpts) js_ast.Class {
 	var extendsOrNil js_ast.Expr
+	estClass := &estClass{}
 
 	if p.lexer.Token == js_lexer.TExtends {
 		p.lexer.Next()
@@ -6475,14 +6863,22 @@ func (p *parser) parseClass(classKeyword logger.Range, name *ast.LocRef, classOp
 		// does and it probably doesn't have that high of a performance overhead
 		// because "extends" clauses aren't that frequent, so it should be ok.
 		if p.options.ts.Parse {
-			p.skipTypeScriptTypeArguments(skipTypeScriptTypeArgumentsOpts{})
+			if p.est != nil {
+				estClass.superTypeArguments = p.tsTypeArgumentsOpt(false)
+			} else {
+				p.skipTypeScriptTypeArguments(skipTypeScriptTypeArgumentsOpts{})
+			}
 		}
 	}
 
 	if p.options.ts.Parse && p.lexer.IsContextualKeyword("implements") {
 		p.lexer.Next()
 		for {
-			p.skipTypeScriptType(js_ast.LLowest)
+			if p.est != nil {
+				estClass.implements = append(estClass.implements, p.tsHeritage(true))
+			} else {
+				p.skipTypeScriptType(js_ast.LLowest)
+			}
 			if p.lexer.Token != js_lexer.TComma {
 				break
 			}
@@ -6491,6 +6887,12 @@ func (p *parser) parseClass(classKeyword logger.Range, name *ast.LocRef, classOp
 	}
 
 	bodyLoc := p.lexer.Loc()
+	if p.est != nil {
+		estClass.typeParams = classOpts.estTypeParams
+		estClass.abstract = classOpts.estAbstract
+		estClass.declare = classOpts.isTypeScriptDeclare
+		p.est.classes[bodyLoc] = estClass
+	}
 	p.lexer.Expect(js_lexer.TOpenBrace)
 	properties := []js_ast.Property{}
 	hasPropertyDecorator := false
@@ -6528,6 +6930,11 @@ func (p *parser) parseClass(classKeyword logger.Range, name *ast.LocRef, classOp
 		// This property may turn out to be a type in TypeScript, which should be ignored
 		if property, ok := p.parseProperty(p.saveExprCommentsHere(), js_ast.PropertyField, opts, nil); ok {
 			properties = append(properties, property)
+			if p.est != nil {
+				info := p.estPropAt(property.Loc)
+				info.start = firstDecoratorLoc.Start
+				info.end = p.estPrevEnd()
+			}
 
 			// Forbid decorators on class constructors
 			if key, ok := property.Key.Data.(*js_ast.EString); ok && helpers.UTF16EqualsString(key.Value, "constructor") {
@@ -6535,7 +6942,8 @@ func (p *parser) parseClass(classKeyword logger.Range, name *ast.LocRef, classOp
 					p.log.AddError(&p.tracker, logger.Range{Loc: firstDecoratorLoc},
 						"Decorators are not allowed on class constructors")
 				}
-				if property.Kind.IsMethodDefinition() && !property.Flags.Has(js_ast.PropertyIsStatic) && !property.Flags.Has(js_ast.PropertyIsComputed) {
+				if property.Kind.IsMethodDefinition() && !property.Flags.Has(js_ast.PropertyIsStatic) && !property.Flags.Has(js_ast.PropertyIsComputed) &&
+					!(p.est != nil && estIsBodilessMethod(property)) {
 					if hasConstructor {
 						p.log.AddError(&p.tracker, js_lexer.RangeOfIdentifier(p.source, property.Key.Loc),
 							"Classes cannot contain more than one constructor")
@@ -6639,6 +7047,7 @@ func (p *parser) parsePath() (logger.Range, string, *ast.ImportAssertOrWith, ast
 		keyword := ast.WithKeyword
 		if p.lexer.Token != js_lexer.TWith {
 			keyword = ast.AssertKeyword
+			p.estBabelRejectPlugin(p.lexer.Range(), "deprecatedImportAssert")
 		}
 		keywordLoc := p.saveExprCommentsHere()
 		p.lexer.Next()
@@ -6730,6 +7139,26 @@ func (p *parser) maybeWarnAboutAssertKeyword(loc logger.Loc) {
 
 // This assumes the "function" token has already been parsed
 func (p *parser) parseFnStmt(loc logger.Loc, opts parseStmtOpts, isAsync bool, asyncRange logger.Range) js_ast.Stmt {
+	if p.est == nil {
+		return p.parseFnStmtImpl(loc, opts, isAsync, asyncRange)
+	}
+	start := p.estPrevTokenStart()
+	if isAsync {
+		start = asyncRange.Loc.Start
+	}
+	stmt := p.parseFnStmtImpl(loc, opts, isAsync, asyncRange)
+	p.estNoteStmt(stmt, start, p.estPrevEnd())
+	return stmt
+}
+
+func (p *parser) parseFnStmtImpl(loc logger.Loc, opts parseStmtOpts, isAsync bool, asyncRange logger.Range) js_ast.Stmt {
+	estStart := int32(-1)
+	if p.est != nil {
+		estStart = p.estPrevTokenStart()
+		if isAsync {
+			estStart = asyncRange.Loc.Start
+		}
+	}
 	isGenerator := p.lexer.Token == js_lexer.TAsterisk
 	hasError := false
 	if isAsync {
@@ -6769,7 +7198,7 @@ func (p *parser) parseFnStmt(loc logger.Loc, opts parseStmtOpts, isAsync bool, a
 
 	// Even anonymous functions can have TypeScript type parameters
 	if p.options.ts.Parse {
-		p.skipTypeScriptTypeParameters(allowConstModifier)
+		p.estFnTypeParameters()
 	}
 
 	// Introduce a fake block scope for function declarations inside if statements
@@ -6802,6 +7231,13 @@ func (p *parser) parseFnStmt(loc logger.Loc, opts parseStmtOpts, isAsync bool, a
 	})
 
 	// Don't output anything if it's just a forward declaration of a function
+	if (opts.isTypeScriptDeclare || !hadBody) && p.est != nil {
+		p.popAndDiscardScope(scopeIndex)
+		if hasIfScope {
+			p.popAndDiscardScope(ifStmtScopeIndex)
+		}
+		return p.estBodilessFunction(estStart, fn, opts)
+	}
 	if opts.isTypeScriptDeclare || !hadBody {
 		p.popAndDiscardScope(scopeIndex)
 
@@ -6862,7 +7298,8 @@ const (
 )
 
 func (p *parser) parseDecorators(decoratorScope *js_ast.Scope, classKeyword logger.Range, context decoratorContextFlags) (decorators []js_ast.Decorator) {
-	if p.lexer.Token == js_lexer.TAt {
+	// The ESTree mode accepts decorators wherever TypeScript's parser does
+	if p.lexer.Token == js_lexer.TAt && p.est == nil {
 		if p.options.ts.Parse {
 			if p.options.ts.Config.ExperimentalDecorators == config.True {
 				if (context & decoratorInClassExpr) != 0 {
@@ -6883,6 +7320,10 @@ func (p *parser) parseDecorators(decoratorScope *js_ast.Scope, classKeyword logg
 				p.log.AddError(&p.tracker, p.lexer.Range(), "Parameter decorators are not allowed in JavaScript")
 			}
 		}
+	}
+
+	if p.lexer.Token == js_lexer.TAt && (context&decoratorInFnArgs) != 0 {
+		p.estBabelReject(p.lexer.Range(), "Decorators cannot be used to decorate parameters")
 	}
 
 	// TypeScript decorators cause us to temporarily revert to the scope that
@@ -6929,9 +7370,13 @@ func (p *parser) parseDecorators(decoratorScope *js_ast.Scope, classKeyword logg
 
 func (p *parser) parseDecorator() js_ast.Expr {
 	if p.lexer.Token == js_lexer.TOpenParen {
+		openLoc := p.lexer.Loc()
 		p.lexer.Next()
 		value := p.parseExpr(js_ast.LLowest)
 		p.lexer.Expect(js_lexer.TCloseParen)
+		if p.est != nil {
+			p.estNoteExpr(value, openLoc.Start, p.estPrevEnd())
+		}
 		return value
 	}
 
@@ -7062,9 +7507,21 @@ type parseStmtOpts struct {
 	hasNoSideEffectsComment bool
 	isUsingStmt             bool
 	isCaseBody              bool
+	isTSAbstractClass       bool // ESTree mode: "abstract class"
+	estImportType           bool // ESTree mode: "import type x = ..."
 }
 
 func (p *parser) parseStmt(opts parseStmtOpts) js_ast.Stmt {
+	if p.est == nil {
+		return p.parseStmtImpl(opts)
+	}
+	start := p.lexer.Loc().Start
+	stmt := p.parseStmtImpl(opts)
+	p.estNoteStmt(stmt, start, p.estPrevEnd())
+	return stmt
+}
+
+func (p *parser) parseStmtImpl(opts parseStmtOpts) js_ast.Stmt {
 	loc := p.lexer.Loc()
 
 	if (p.lexer.HasCommentBefore & js_lexer.NoSideEffectsCommentBefore) != 0 {
@@ -7120,6 +7577,9 @@ func (p *parser) parseStmt(opts parseStmtOpts) js_ast.Stmt {
 				// "export as namespace ns;"
 				p.lexer.Next()
 				p.lexer.ExpectContextualKeyword("namespace")
+				if p.est != nil {
+					return p.estNamespaceExport(loc)
+				}
 				p.lexer.Expect(js_lexer.TIdentifier)
 				p.lexer.ExpectOrInsertSemicolon()
 				return js_ast.Stmt{Loc: loc, Data: js_ast.STypeScriptShared}
@@ -7149,6 +7609,17 @@ func (p *parser) parseStmt(opts parseStmtOpts) js_ast.Stmt {
 						p.log.AddError(&p.tracker, logger.Range{Loc: logger.Loc{Start: typeRange.End()}},
 							"Unexpected newline after \"type\"")
 						panic(js_lexer.LexerPanic{})
+					}
+					if p.est != nil {
+						if stmt, ok := p.estTypeExport(loc, opts); ok {
+							return stmt
+						}
+						if opts.isModuleScope {
+							p.localTypeNames[p.lexer.Identifier.String] = true
+						}
+						stmt := p.estTypeAlias(typeRange.Loc.Start, parseStmtOpts{isExport: true, isTypeScriptDeclare: opts.isTypeScriptDeclare})
+						p.estNoteStmt(stmt, typeRange.Loc.Start, p.estPrevEnd())
+						return stmt
 					}
 					p.skipTypeScriptTypeStmt(parseStmtOpts{isModuleScope: opts.isModuleScope, isExport: true})
 					return js_ast.Stmt{Loc: loc, Data: js_ast.STypeScriptShared}
@@ -7210,6 +7681,9 @@ func (p *parser) parseStmt(opts parseStmtOpts) js_ast.Stmt {
 					if _, ok := stmt.Data.(*js_ast.STypeScript); ok {
 						return stmt // This was just a type annotation
 					}
+					if _, ok := stmt.Data.(*js_ast.SESTree); ok {
+						return js_ast.Stmt{Loc: loc, Data: &js_ast.SExportDefault{DefaultName: createDefaultName(), Value: stmt}}
+					}
 
 					// Use the statement name if present, since it's a better name
 					var defaultName ast.LocRef
@@ -7250,6 +7724,8 @@ func (p *parser) parseStmt(opts parseStmtOpts) js_ast.Stmt {
 				// Use the statement name if present, since it's a better name
 				var defaultName ast.LocRef
 				switch s := stmt.Data.(type) {
+				case *js_ast.SESTree:
+					return js_ast.Stmt{Loc: loc, Data: &js_ast.SExportDefault{DefaultName: createDefaultName(), Value: stmt}}
 				case *js_ast.STypeScript, *js_ast.SExpr:
 					return stmt // Handle the "interface" case above
 				case *js_ast.SFunction:
@@ -7281,7 +7757,11 @@ func (p *parser) parseStmt(opts parseStmtOpts) js_ast.Stmt {
 					stmt := p.parseClassStmt(loc, parseStmtOpts{
 						deferredDecorators: opts.deferredDecorators,
 						isNameOptional:     true,
+						isTSAbstractClass:  true,
 					})
+					if p.est != nil {
+						p.estNoteStmt(stmt, expr.Loc.Start, p.estPrevEnd())
+					}
 
 					// Use the statement name if present, since it's a better name
 					var defaultName ast.LocRef
@@ -7343,7 +7823,7 @@ func (p *parser) parseStmt(opts parseStmtOpts) js_ast.Stmt {
 			}}
 
 		case js_lexer.TOpenBrace:
-			if !opts.isModuleScope && (!opts.isNamespaceScope || !opts.isTypeScriptDeclare) {
+			if !opts.isModuleScope && (!opts.isNamespaceScope || (!opts.isTypeScriptDeclare && p.est == nil)) {
 				p.lexer.Unexpected()
 			}
 
@@ -7403,6 +7883,9 @@ func (p *parser) parseStmt(opts parseStmtOpts) js_ast.Stmt {
 		// Parse decorators before class statements, which are potentially exported
 		scopeIndex := len(p.scopesInOrder)
 		decorators := p.parseDecorators(p.currentScope, logger.Range{}, 0)
+		if p.lexer.Token == js_lexer.TExport {
+			p.estBabelReject(logger.Range{Loc: loc, Len: 1}, "Decorators must be placed after the \"export\" keyword")
+		}
 
 		// "@x export @y class Foo {}"
 		if opts.deferredDecorators != nil {
@@ -7699,8 +8182,14 @@ func (p *parser) parseStmt(opts parseStmtOpts) js_ast.Stmt {
 
 				// Skip over types
 				if p.options.ts.Parse && p.lexer.Token == js_lexer.TColon {
-					p.lexer.Expect(js_lexer.TColon)
-					p.skipTypeScriptType(js_ast.LLowest)
+					if p.est != nil {
+						info := p.estBindingTS(bindingOrNil.Data)
+						info.typeAnnotation = p.tsTypeAnnotation()
+						info.end = p.estPrevEnd()
+					} else {
+						p.lexer.Expect(js_lexer.TColon)
+						p.skipTypeScriptType(js_ast.LLowest)
+					}
 				}
 
 				p.lexer.Expect(js_lexer.TCloseParen)
@@ -7905,6 +8394,7 @@ func (p *parser) parseStmt(opts parseStmtOpts) js_ast.Stmt {
 		stmt := js_ast.SImport{}
 		phase := ast.EvaluationPhase
 		wasOriginallyBareImport := false
+		estImportKind := ""
 
 		// "export import foo = bar"
 		// "import foo = bar" in a namespace
@@ -7975,6 +8465,7 @@ func (p *parser) parseStmt(opts parseStmtOpts) js_ast.Stmt {
 			if isDeferName && p.lexer.Token == js_lexer.TAsterisk {
 				// "import defer * as foo from 'bar';"
 				p.markSyntaxFeature(compat.ImportDefer, js_lexer.RangeOfIdentifier(p.source, defaultLoc))
+				p.estBabelRejectPlugin(js_lexer.RangeOfIdentifier(p.source, defaultLoc), "deferredImportEvaluation")
 				phase = ast.DeferPhase
 				p.lexer.Next()
 				p.lexer.ExpectContextualKeyword("as")
@@ -7994,6 +8485,7 @@ func (p *parser) parseStmt(opts parseStmtOpts) js_ast.Stmt {
 					if p.lexer.IsContextualKeyword("from") {
 						// "import source from from 'foo';"
 						p.markSyntaxFeature(compat.ImportSource, js_lexer.RangeOfIdentifier(p.source, defaultLoc))
+						p.estBabelRejectPlugin(js_lexer.RangeOfIdentifier(p.source, defaultLoc), "sourcePhaseImports")
 						phase = ast.SourcePhase
 						stmt.DefaultName = &ast.LocRef{Loc: nameLoc, Ref: p.storeNameInRef(nameSubstring)}
 						p.lexer.Next()
@@ -8006,6 +8498,7 @@ func (p *parser) parseStmt(opts parseStmtOpts) js_ast.Stmt {
 
 				// "import source foo from 'bar';"
 				p.markSyntaxFeature(compat.ImportSource, js_lexer.RangeOfIdentifier(p.source, defaultLoc))
+				p.estBabelRejectPlugin(js_lexer.RangeOfIdentifier(p.source, defaultLoc), "sourcePhaseImports")
 				phase = ast.SourcePhase
 				stmt.DefaultName = &ast.LocRef{Loc: p.lexer.Loc(), Ref: p.storeNameInRef(p.lexer.Identifier)}
 				p.lexer.Next()
@@ -8014,6 +8507,53 @@ func (p *parser) parseStmt(opts parseStmtOpts) js_ast.Stmt {
 			}
 
 			stmt.DefaultName = &ast.LocRef{Loc: defaultLoc, Ref: p.storeNameInRef(defaultName)}
+
+			if p.options.ts.Parse && p.est != nil && defaultName.String == "type" {
+				// Keep type-only imports
+				switch p.lexer.Token {
+				case js_lexer.TIdentifier:
+					nameSubstring := p.lexer.Identifier
+					nameLoc := p.lexer.Loc()
+					p.lexer.Next()
+					if p.lexer.Token == js_lexer.TEquals {
+						// "import type foo = require('bar');"
+						opts.isTypeScriptDeclare = true
+						opts.estImportType = true
+						return p.parseTypeScriptImportEqualsStmt(loc, opts, nameLoc, nameSubstring.String)
+					} else if p.lexer.Token == js_lexer.TStringLiteral && nameSubstring.String == "from" {
+						// "import type from 'bar';"
+						break syntaxBeforePath
+					}
+					// "import type foo from 'bar';"
+					stmt.DefaultName = &ast.LocRef{Loc: nameLoc, Ref: p.storeNameInRef(nameSubstring)}
+					p.lexer.ExpectContextualKeyword("from")
+					estImportKind = "type"
+					break syntaxBeforePath
+
+				case js_lexer.TAsterisk:
+					// "import type * as foo from 'bar';"
+					p.lexer.Next()
+					p.lexer.ExpectContextualKeyword("as")
+					stmt.DefaultName = nil
+					stmt.NamespaceRef = p.storeNameInRef(p.lexer.Identifier)
+					starLoc := p.lexer.Loc()
+					stmt.StarNameLoc = &starLoc
+					p.lexer.Expect(js_lexer.TIdentifier)
+					p.lexer.ExpectContextualKeyword("from")
+					estImportKind = "type"
+					break syntaxBeforePath
+
+				case js_lexer.TOpenBrace:
+					// "import type {foo} from 'bar';"
+					stmt.DefaultName = nil
+					items, isSingleLine := p.parseImportClause()
+					stmt.Items = &items
+					stmt.IsSingleLine = isSingleLine
+					p.lexer.ExpectContextualKeyword("from")
+					estImportKind = "type"
+					break syntaxBeforePath
+				}
+			}
 
 			if p.options.ts.Parse {
 				// Skip over type-only imports
@@ -8170,6 +8710,9 @@ func (p *parser) parseStmt(opts parseStmtOpts) js_ast.Stmt {
 		// Import statements anywhere in the file disable top-level const
 		// local prefix because import cycles can be used to trigger TDZ
 		p.currentScope.IsAfterConstLocalPrefix = true
+		if estImportKind != "" {
+			p.estStmtTS(&stmt).kind = estImportKind
+		}
 		return js_ast.Stmt{Loc: loc, Data: &stmt}
 
 	case js_lexer.TBreak:
@@ -8273,6 +8816,12 @@ func (p *parser) parseStmt(opts parseStmtOpts) js_ast.Stmt {
 					case "type":
 						if !p.lexer.HasNewlineBefore && p.lexer.Token == js_lexer.TIdentifier {
 							// "type Foo = any"
+							if p.est != nil {
+								if opts.isModuleScope {
+									p.localTypeNames[p.lexer.Identifier.String] = true
+								}
+								return p.estTypeAlias(loc.Start, opts)
+							}
 							p.skipTypeScriptTypeStmt(parseStmtOpts{isModuleScope: opts.isModuleScope})
 							return js_ast.Stmt{Loc: loc, Data: js_ast.STypeScriptShared}
 						}
@@ -8292,6 +8841,12 @@ func (p *parser) parseStmt(opts parseStmtOpts) js_ast.Stmt {
 						// "export default interface Foo {}"
 						// "export default interface \n Foo {}"
 						if !p.lexer.HasNewlineBefore || opts.isExportDefault {
+							if p.est != nil {
+								if opts.isModuleScope {
+									p.localTypeNames[p.lexer.Identifier.String] = true
+								}
+								return p.estInterface(loc.Start, opts)
+							}
 							p.skipTypeScriptInterfaceStmt(parseStmtOpts{isModuleScope: opts.isModuleScope})
 							return js_ast.Stmt{Loc: loc, Data: js_ast.STypeScriptShared}
 						}
@@ -8305,15 +8860,21 @@ func (p *parser) parseStmt(opts parseStmtOpts) js_ast.Stmt {
 
 					case "abstract":
 						if !p.lexer.HasNewlineBefore && p.lexer.Token == js_lexer.TClass {
+							opts.isTSAbstractClass = true
 							return p.parseClassStmt(loc, opts)
 						}
 
 					case "global":
 						// "declare module 'fs' { global { namespace NodeJS {} } }"
 						if opts.isNamespaceScope && opts.isTypeScriptDeclare && p.lexer.Token == js_lexer.TOpenBrace {
+							bodyStart := p.lexer.Loc().Start
 							p.lexer.Next()
-							p.parseStmtsUpTo(js_lexer.TCloseBrace, opts)
+							stmts := p.parseStmtsUpTo(js_lexer.TCloseBrace, opts)
 							p.lexer.Next()
+							if p.est != nil {
+								id := p.tsSet(&estreeast.Identifier{Name: "global"}, loc.Start, nameRange.End())
+								return p.estNamespace(loc, opts, id, stmts, true, bodyStart)
+							}
 							return js_ast.Stmt{Loc: loc, Data: js_ast.STypeScriptShared}
 						}
 
@@ -8324,10 +8885,17 @@ func (p *parser) parseStmt(opts parseStmtOpts) js_ast.Stmt {
 
 							// "declare global { ... }"
 							if p.lexer.IsContextualKeyword("global") {
+								globalRange := p.lexer.Range()
 								p.lexer.Next()
+								bodyStart := p.lexer.Loc().Start
 								p.lexer.Expect(js_lexer.TOpenBrace)
-								p.parseStmtsUpTo(js_lexer.TCloseBrace, opts)
+								stmts := p.parseStmtsUpTo(js_lexer.TCloseBrace, opts)
 								p.lexer.Next()
+								if p.est != nil {
+									id := p.tsSet(&estreeast.Identifier{Name: "global"}, globalRange.Loc.Start, globalRange.End())
+									stmt := p.estNamespace(globalRange.Loc, opts, id, stmts, true, bodyStart)
+									return p.estDeclareStmt(loc, stmt, opts)
+								}
 								return js_ast.Stmt{Loc: loc, Data: js_ast.STypeScriptShared}
 							}
 
@@ -8340,6 +8908,11 @@ func (p *parser) parseStmt(opts parseStmtOpts) js_ast.Stmt {
 							case *js_ast.SEmpty:
 								return js_ast.Stmt{Loc: loc, Data: &js_ast.SExpr{Value: expr}}
 
+							case *js_ast.SESTree, *js_ast.SClass, *js_ast.SFunction:
+								if p.est != nil {
+									return p.estDeclareStmt(loc, stmt, opts)
+								}
+
 							case *js_ast.STypeScript:
 								// Type declarations are expected. Propagate the "declare class"
 								// status in case our caller is a decorator that needs to know
@@ -8349,6 +8922,9 @@ func (p *parser) parseStmt(opts parseStmtOpts) js_ast.Stmt {
 							case *js_ast.SLocal:
 								// This is also a type declaration (but doesn't use "STypeScript"
 								// because we need to be able to handle namespace exports below)
+								if p.est != nil {
+									return p.estDeclareStmt(loc, stmt, opts)
+								}
 
 							default:
 								// Anything that we don't expect is a syntax error. For example,
@@ -8506,7 +9082,12 @@ func (p *parser) parseStmtsUpTo(end js_lexer.T, opts parseStmtOpts) []js_ast.Stm
 			isDirectivePrologue = false
 			if expr, ok := stmt.Data.(*js_ast.SExpr); ok {
 				if str, ok := expr.Value.Data.(*js_ast.EString); ok && !str.PreferTemplate {
-					stmt.Data = &js_ast.SDirective{Value: str.Value, LegacyOctalLoc: str.LegacyOctalLoc}
+					if p.est != nil {
+						// ESTree keeps directives as expression statements
+						p.est.directives[expr] = true
+					} else {
+						stmt.Data = &js_ast.SDirective{Value: str.Value, LegacyOctalLoc: str.LegacyOctalLoc}
+					}
 					isDirectivePrologue = true
 
 					if helpers.UTF16EqualsString(str.Value, "use strict") {
@@ -8544,7 +9125,9 @@ func (p *parser) parseStmtsUpTo(end js_lexer.T, opts parseStmtOpts) []js_ast.Stm
 						// won't generate a warning (but will run slower). We don't generate
 						// a warning ourselves in this case because there isn't necessarily
 						// anything easy and actionable that the user can do to fix this.
-						stmt.Data = &js_ast.SEmpty{}
+						if p.est == nil {
+							stmt.Data = &js_ast.SEmpty{}
+						}
 					}
 				}
 			}

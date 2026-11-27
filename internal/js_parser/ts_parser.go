@@ -1384,6 +1384,7 @@ func (p *parser) parseTypeScriptEnumStmt(loc logger.Loc, opts parseStmtOpts) js_
 		p.refToTSNamespaceMemberData[name.Ref] = enumMemberData
 	}
 
+	estBodyStart := p.lexer.Loc().Start
 	p.lexer.Expect(js_lexer.TOpenBrace)
 	values := []js_ast.EnumValue{}
 
@@ -1511,6 +1512,10 @@ func (p *parser) parseTypeScriptEnumStmt(loc logger.Loc, opts parseStmtOpts) js_
 
 	p.lexer.Expect(js_lexer.TCloseBrace)
 
+	if p.est != nil {
+		return p.estEnum(loc, opts, nameLoc, values, estBodyStart)
+	}
+
 	if opts.isTypeScriptDeclare {
 		if opts.isNamespaceScope && opts.isExport {
 			p.hasNonLocalExportDeclareInsideNamespace = true
@@ -1538,6 +1543,9 @@ func (p *parser) parseTypeScriptEnumStmt(loc logger.Loc, opts parseStmtOpts) js_
 
 // This assumes the caller has already parsed the "import" token
 func (p *parser) parseTypeScriptImportEqualsStmt(loc logger.Loc, opts parseStmtOpts, defaultNameLoc logger.Loc, defaultName string) js_ast.Stmt {
+	if p.est != nil {
+		return p.estImportEquals(loc, opts, defaultNameLoc, opts.estImportType)
+	}
 	p.lexer.Expect(js_lexer.TEquals)
 
 	kind := p.selectLocalKind(js_ast.LocalConst)
@@ -1621,6 +1629,9 @@ func (p *parser) getOrCreateExportedNamespaceMembers(name string, isExport bool)
 }
 
 func (p *parser) parseTypeScriptNamespaceStmt(loc logger.Loc, opts parseStmtOpts) js_ast.Stmt {
+	if p.est != nil {
+		return p.estParseNamespace(loc, opts)
+	}
 	// "namespace Foo {}"
 	nameLoc := p.lexer.Loc()
 	nameText := p.lexer.Identifier.String

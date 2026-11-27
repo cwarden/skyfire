@@ -264,19 +264,23 @@ type Lexer struct {
 
 	encodedStringLiteralStart int
 
-	Number                          float64
-	current                         int
-	start                           int
-	end                             int
-	PrevTokenEnd                    int
-	ApproximateNewlineCount         int
-	CouldBeBadArrowInTSX            int
-	BadArrowInTSXRange              logger.Range
-	LegacyOctalLoc                  logger.Loc
-	AwaitKeywordLoc                 logger.Loc
-	FnOrArrowStartLoc               logger.Loc
-	PreviousBackslashQuoteInJSX     logger.Range
-	LegacyHTMLCommentRange          logger.Range
+	Number                      float64
+	current                     int
+	start                       int
+	end                         int
+	PrevTokenEnd                int
+	ApproximateNewlineCount     int
+	CouldBeBadArrowInTSX        int
+	BadArrowInTSXRange          logger.Range
+	LegacyOctalLoc              logger.Loc
+	AwaitKeywordLoc             logger.Loc
+	FnOrArrowStartLoc           logger.Loc
+	PreviousBackslashQuoteInJSX logger.Range
+	LegacyHTMLCommentRange      logger.Range
+
+	// LegacyHTMLComments holds the range of each HTML-like comment ("<!--" or
+	// "-->" to the end of the line), for the ESTree comment list
+	LegacyHTMLComments              []logger.Range
 	codePoint                       rune
 	prevErrorLoc                    logger.Loc
 	json                            JSONFlavor
@@ -291,6 +295,61 @@ type Lexer struct {
 
 	// The log is disabled during speculative scans that may backtrack
 	IsLogDisabled bool
+
+	// RecordTokens makes the lexer append each token it scans to Tokens. The
+	// ESTree parse mode uses this to build the token list of the program.
+	// Tokens is part of the lexer state, so restoring a saved copy of the
+	// lexer when the parser backtracks also drops the tokens scanned since
+	// the copy was made.
+	RecordTokens bool
+	Tokens       []TokenRecord
+}
+
+// TokenMode tells which scanning function produced a token.
+type TokenMode uint8
+
+const (
+	TokenModeNormal TokenMode = iota
+	TokenModeInsideJSXElement
+	TokenModeJSXElementChild
+	TokenModeRegExp
+)
+
+// TokenRecord is a token scanned while RecordTokens is set.
+type TokenRecord struct {
+	Start int32
+	End   int32
+	Kind  T
+	Mode  TokenMode
+}
+
+// RecordCurrentToken appends the current token to Tokens. It is used when
+// RecordTokens is enabled after the lexer has already scanned the first
+// token.
+func (lexer *Lexer) RecordCurrentToken() {
+	lexer.recordToken(TokenModeNormal)
+}
+
+func (lexer *Lexer) recordToken(mode TokenMode) {
+	if lexer.Token == TEndOfFile {
+		return
+	}
+	lexer.Tokens = append(lexer.Tokens, TokenRecord{Start: int32(lexer.start), End: int32(lexer.end), Kind: lexer.Token, Mode: mode})
+}
+
+// splitRecordedToken is called after the lexer splits the first character
+// off the current token, as in ExpectGreaterThan. It records that character
+// and the rest as two new tokens. The record of the whole token is not
+// changed, because a copy of the lexer that the parser restores when it
+// backtracks shares the same array and still refers to it. A record that is
+// followed by a record with the same start is superseded by it.
+func (lexer *Lexer) splitRecordedToken(first T) {
+	if !lexer.RecordTokens || len(lexer.Tokens) == 0 {
+		return
+	}
+	last := lexer.Tokens[len(lexer.Tokens)-1]
+	lexer.Tokens = append(lexer.Tokens, TokenRecord{Start: last.Start, End: last.Start + 1, Kind: first, Mode: last.Mode})
+	lexer.recordToken(last.Mode)
 }
 
 type CommentBefore uint8
@@ -554,17 +613,23 @@ func (lexer *Lexer) ExpectLessThan(isInsideJSXElement bool) {
 		}
 
 	case TLessThanEquals:
+		lexer.PrevTokenEnd = lexer.start + 1
 		lexer.Token = TEquals
 		lexer.start++
 		lexer.maybeExpandEquals()
+		lexer.splitRecordedToken(TLessThan)
 
 	case TLessThanLessThan:
+		lexer.PrevTokenEnd = lexer.start + 1
 		lexer.Token = TLessThan
 		lexer.start++
+		lexer.splitRecordedToken(TLessThan)
 
 	case TLessThanLessThanEquals:
+		lexer.PrevTokenEnd = lexer.start + 1
 		lexer.Token = TLessThanEquals
 		lexer.start++
+		lexer.splitRecordedToken(TLessThan)
 
 	default:
 		lexer.Expected(TLessThan)
@@ -584,25 +649,35 @@ func (lexer *Lexer) ExpectGreaterThan(isInsideJSXElement bool) {
 		}
 
 	case TGreaterThanEquals:
+		lexer.PrevTokenEnd = lexer.start + 1
 		lexer.Token = TEquals
 		lexer.start++
 		lexer.maybeExpandEquals()
+		lexer.splitRecordedToken(TGreaterThan)
 
 	case TGreaterThanGreaterThan:
+		lexer.PrevTokenEnd = lexer.start + 1
 		lexer.Token = TGreaterThan
 		lexer.start++
+		lexer.splitRecordedToken(TGreaterThan)
 
 	case TGreaterThanGreaterThanEquals:
+		lexer.PrevTokenEnd = lexer.start + 1
 		lexer.Token = TGreaterThanEquals
 		lexer.start++
+		lexer.splitRecordedToken(TGreaterThan)
 
 	case TGreaterThanGreaterThanGreaterThan:
+		lexer.PrevTokenEnd = lexer.start + 1
 		lexer.Token = TGreaterThanGreaterThan
 		lexer.start++
+		lexer.splitRecordedToken(TGreaterThan)
 
 	case TGreaterThanGreaterThanGreaterThanEquals:
+		lexer.PrevTokenEnd = lexer.start + 1
 		lexer.Token = TGreaterThanGreaterThanEquals
 		lexer.start++
+		lexer.splitRecordedToken(TGreaterThan)
 
 	default:
 		lexer.Expected(TGreaterThan)
@@ -701,6 +776,13 @@ func (lexer *Lexer) ExpectJSXElementChild(token T) {
 }
 
 func (lexer *Lexer) NextJSXElementChild() {
+	lexer.nextJSXElementChild()
+	if lexer.RecordTokens {
+		lexer.recordToken(TokenModeJSXElementChild)
+	}
+}
+
+func (lexer *Lexer) nextJSXElementChild() {
 	lexer.PrevTokenEnd = lexer.end
 	lexer.HasNewlineBefore = false
 	originalStart := lexer.end
@@ -819,6 +901,13 @@ func (lexer *Lexer) ExpectInsideJSXElement(token T) {
 }
 
 func (lexer *Lexer) NextInsideJSXElement() {
+	lexer.nextInsideJSXElement()
+	if lexer.RecordTokens {
+		lexer.recordToken(TokenModeInsideJSXElement)
+	}
+}
+
+func (lexer *Lexer) nextInsideJSXElement() {
 	lexer.PrevTokenEnd = lexer.end
 	lexer.HasNewlineBefore = false
 
@@ -883,6 +972,9 @@ func (lexer *Lexer) NextInsideJSXElement() {
 						break singleLineComment
 					}
 				}
+				if lexer.RecordTokens {
+					lexer.AllComments = append(lexer.AllComments, lexer.Range())
+				}
 				continue
 
 			case '*':
@@ -911,6 +1003,9 @@ func (lexer *Lexer) NextInsideJSXElement() {
 					default:
 						lexer.step()
 					}
+				}
+				if lexer.RecordTokens {
+					lexer.AllComments = append(lexer.AllComments, lexer.Range())
 				}
 				continue
 
@@ -1000,6 +1095,13 @@ func (lexer *Lexer) NextInsideJSXElement() {
 }
 
 func (lexer *Lexer) Next() {
+	lexer.next()
+	if lexer.RecordTokens {
+		lexer.recordToken(TokenModeNormal)
+	}
+}
+
+func (lexer *Lexer) next() {
 	lexer.PrevTokenEnd = lexer.end
 	lexer.HasNewlineBefore = lexer.end == 0
 	lexer.HasCommentBefore = 0
@@ -1239,6 +1341,7 @@ func (lexer *Lexer) Next() {
 						}
 						lexer.step()
 					}
+					lexer.LegacyHTMLComments = append(lexer.LegacyHTMLComments, lexer.Range())
 					continue
 				}
 
@@ -1397,6 +1500,7 @@ func (lexer *Lexer) Next() {
 						}
 						lexer.step()
 					}
+					lexer.LegacyHTMLComments = append(lexer.LegacyHTMLComments, lexer.Range())
 					continue
 				}
 
@@ -2036,6 +2140,15 @@ func (lexer *Lexer) parseNumericLiteralOrDot() {
 }
 
 func (lexer *Lexer) ScanRegExp() {
+	lexer.scanRegExp()
+	if lexer.RecordTokens && len(lexer.Tokens) > 0 {
+		last := &lexer.Tokens[len(lexer.Tokens)-1]
+		last.End = int32(lexer.end)
+		last.Mode = TokenModeRegExp
+	}
+}
+
+func (lexer *Lexer) scanRegExp() {
 	validateAndStep := func() {
 		if lexer.codePoint == '\\' {
 			lexer.step()
@@ -2094,6 +2207,18 @@ func (lexer *Lexer) ScanRegExp() {
 			validateAndStep()
 		}
 	}
+}
+
+// JSXEntity returns the character for a named XML entity such as "amp".
+func JSXEntity(name string) (rune, bool) {
+	r, ok := jsxEntity[name]
+	return r, ok
+}
+
+// DecodeJSXEntities replaces the XML entities in JSX text, such as "&amp;",
+// with the characters they stand for.
+func DecodeJSXEntities(text string) []uint16 {
+	return decodeJSXEntities(nil, text)
 }
 
 func decodeJSXEntities(decoded []uint16, text string) []uint16 {
@@ -2440,12 +2565,20 @@ func (lexer *Lexer) RescanCloseBraceAsTemplateToken() {
 		lexer.Expected(TCloseBrace)
 	}
 
+	// The "}" was recorded as a token. It becomes part of the template
+	// token, so drop it before the template token is recorded.
+	if lexer.RecordTokens && len(lexer.Tokens) > 0 {
+		lexer.Tokens = lexer.Tokens[:len(lexer.Tokens)-1]
+	}
+	prevTokenEnd := lexer.PrevTokenEnd
+
 	lexer.rescanCloseBraceAsTemplateToken = true
 	lexer.codePoint = '`'
 	lexer.current = lexer.end
 	lexer.end -= 1
 	lexer.Next()
 	lexer.rescanCloseBraceAsTemplateToken = false
+	lexer.PrevTokenEnd = prevTokenEnd
 }
 
 func (lexer *Lexer) step() {

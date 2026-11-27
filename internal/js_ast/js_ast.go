@@ -505,6 +505,7 @@ func (*ERequireString) isExpr()        {}
 func (*ERequireResolveString) isExpr() {}
 func (*EImportString) isExpr()         {}
 func (*EImportCall) isExpr()           {}
+func (*ETSExpr) isExpr()               {}
 
 type EArray struct {
 	Items            []Expr
@@ -944,6 +945,28 @@ type EImportCall struct {
 	Phase         ast.ImportPhase
 }
 
+type TSExprKind uint8
+
+const (
+	TSExprAs TSExprKind = iota
+	TSExprSatisfies
+	TSExprNonNull
+	TSExprTypeAssertion
+	TSExprInstantiation
+)
+
+// ETSExpr is only created by the ESTree parse mode, which keeps TypeScript
+// expression syntax that the normal parse discards: "x as T",
+// "x satisfies T", "x!", "<T>x" and "f<T>" (an instantiation expression).
+// Type holds the type, or the type arguments of an instantiation
+// expression, as a node of package estree/ast. It is stored as a value of
+// type any so that this package does not depend on that package.
+type ETSExpr struct {
+	Value Expr
+	Type  any
+	Kind  TSExprKind
+}
+
 type Stmt struct {
 	Data S
 	Loc  logger.Loc
@@ -986,6 +1009,15 @@ func (*SThrow) isStmt()         {}
 func (*SLocal) isStmt()         {}
 func (*SBreak) isStmt()         {}
 func (*SContinue) isStmt()      {}
+func (*SESTree) isStmt()        {}
+
+// SESTree is only created by the ESTree parse mode. It holds a statement
+// that the normal parse discards, such as a TypeScript interface, as a node
+// of package estree/ast.
+type SESTree struct {
+	Node     any
+	IsExport bool
+}
 
 type SBlock struct {
 	Stmts         []Stmt

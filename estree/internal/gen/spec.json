@@ -1,0 +1,6002 @@
+{
+	"nodes": {
+		"AccessorProperty": {
+			"props": {
+				"accessibility": {
+					"kinds": [
+						"string"
+					],
+					"literals": [
+						"private",
+						"protected",
+						"public"
+					],
+					"nullable": false,
+					"undefinable": true,
+					"espree": false
+				},
+				"computed": {
+					"kinds": [
+						"boolean"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": false
+				},
+				"declare": {
+					"kinds": [
+						"boolean"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": false
+				},
+				"decorators": {
+					"kinds": [
+						"nodes"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": false
+				},
+				"definite": {
+					"kinds": [
+						"boolean"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": false
+				},
+				"key": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": false
+				},
+				"optional": {
+					"kinds": [
+						"boolean"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": false
+				},
+				"override": {
+					"kinds": [
+						"boolean"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": false
+				},
+				"readonly": {
+					"kinds": [
+						"boolean"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": false
+				},
+				"static": {
+					"kinds": [
+						"boolean"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": false
+				},
+				"typeAnnotation": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": true,
+					"espree": false
+				},
+				"value": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": true,
+					"undefinable": false,
+					"espree": false
+				}
+			},
+			"tsKeys": [
+				"decorators",
+				"key",
+				"typeAnnotation",
+				"value"
+			],
+			"espreeKeys": null,
+			"espree": false
+		},
+		"ArrayExpression": {
+			"props": {
+				"elements": {
+					"kinds": [
+						"nodes-with-null"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": true
+				}
+			},
+			"tsKeys": [
+				"elements"
+			],
+			"espreeKeys": [
+				"elements"
+			],
+			"espree": true
+		},
+		"ArrayPattern": {
+			"props": {
+				"decorators": {
+					"kinds": [
+						"nodes"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": false
+				},
+				"elements": {
+					"kinds": [
+						"nodes-with-null"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": true
+				},
+				"optional": {
+					"kinds": [
+						"boolean"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": false
+				},
+				"typeAnnotation": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": true,
+					"espree": false
+				}
+			},
+			"tsKeys": [
+				"decorators",
+				"elements",
+				"typeAnnotation"
+			],
+			"espreeKeys": [
+				"elements"
+			],
+			"espree": true
+		},
+		"ArrowFunctionExpression": {
+			"props": {
+				"async": {
+					"kinds": [
+						"boolean"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": true
+				},
+				"body": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": true
+				},
+				"expression": {
+					"kinds": [
+						"boolean"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": true
+				},
+				"generator": {
+					"kinds": [
+						"boolean"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": true
+				},
+				"id": {
+					"kinds": [],
+					"literals": [],
+					"nullable": true,
+					"undefinable": false,
+					"espree": true
+				},
+				"params": {
+					"kinds": [
+						"nodes"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": true
+				},
+				"returnType": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": true,
+					"espree": false
+				},
+				"typeParameters": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": true,
+					"espree": false
+				}
+			},
+			"tsKeys": [
+				"typeParameters",
+				"params",
+				"returnType",
+				"body"
+			],
+			"espreeKeys": [
+				"params",
+				"body"
+			],
+			"espree": true
+		},
+		"AssignmentExpression": {
+			"props": {
+				"left": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": true
+				},
+				"operator": {
+					"kinds": [
+						"string"
+					],
+					"literals": [
+						"%=",
+						"&&=",
+						"&=",
+						"**=",
+						"*=",
+						"+=",
+						"-=",
+						"/=",
+						"<<=",
+						"=",
+						">>=",
+						">>>=",
+						"??=",
+						"^=",
+						"|=",
+						"||="
+					],
+					"nullable": false,
+					"undefinable": false,
+					"espree": true
+				},
+				"right": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": true
+				}
+			},
+			"tsKeys": [
+				"left",
+				"right"
+			],
+			"espreeKeys": [
+				"left",
+				"right"
+			],
+			"espree": true
+		},
+		"AssignmentPattern": {
+			"props": {
+				"decorators": {
+					"kinds": [
+						"nodes"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": false
+				},
+				"left": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": true
+				},
+				"optional": {
+					"kinds": [
+						"boolean"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": false
+				},
+				"right": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": true
+				},
+				"typeAnnotation": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": true,
+					"espree": false
+				}
+			},
+			"tsKeys": [
+				"decorators",
+				"left",
+				"right",
+				"typeAnnotation"
+			],
+			"espreeKeys": [
+				"left",
+				"right"
+			],
+			"espree": true
+		},
+		"AwaitExpression": {
+			"props": {
+				"argument": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": true
+				}
+			},
+			"tsKeys": [
+				"argument"
+			],
+			"espreeKeys": [
+				"argument"
+			],
+			"espree": true
+		},
+		"BinaryExpression": {
+			"props": {
+				"left": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": true
+				},
+				"operator": {
+					"kinds": [
+						"string"
+					],
+					"literals": [
+						"!=",
+						"!==",
+						"%",
+						"&",
+						"&&",
+						"*",
+						"**",
+						"+",
+						"-",
+						"/",
+						"<",
+						"<<",
+						"<=",
+						"==",
+						"===",
+						">",
+						">=",
+						">>",
+						">>>",
+						"^",
+						"in",
+						"instanceof",
+						"|",
+						"||"
+					],
+					"nullable": false,
+					"undefinable": false,
+					"espree": true
+				},
+				"right": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": true
+				}
+			},
+			"tsKeys": [
+				"left",
+				"right"
+			],
+			"espreeKeys": [
+				"left",
+				"right"
+			],
+			"espree": true
+		},
+		"BlockStatement": {
+			"props": {
+				"body": {
+					"kinds": [
+						"nodes"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": true
+				}
+			},
+			"tsKeys": [
+				"body"
+			],
+			"espreeKeys": [
+				"body"
+			],
+			"espree": true
+		},
+		"BreakStatement": {
+			"props": {
+				"label": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": true,
+					"undefinable": false,
+					"espree": true
+				}
+			},
+			"tsKeys": [
+				"label"
+			],
+			"espreeKeys": [
+				"label"
+			],
+			"espree": true
+		},
+		"CallExpression": {
+			"props": {
+				"arguments": {
+					"kinds": [
+						"nodes"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": true
+				},
+				"callee": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": true
+				},
+				"optional": {
+					"kinds": [
+						"boolean"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": true
+				},
+				"typeArguments": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": true,
+					"espree": false
+				}
+			},
+			"tsKeys": [
+				"callee",
+				"typeArguments",
+				"arguments"
+			],
+			"espreeKeys": [
+				"callee",
+				"arguments"
+			],
+			"espree": true
+		},
+		"CatchClause": {
+			"props": {
+				"body": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": true
+				},
+				"param": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": true,
+					"undefinable": false,
+					"espree": true
+				}
+			},
+			"tsKeys": [
+				"param",
+				"body"
+			],
+			"espreeKeys": [
+				"param",
+				"body"
+			],
+			"espree": true
+		},
+		"ChainExpression": {
+			"props": {
+				"expression": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": true
+				}
+			},
+			"tsKeys": [
+				"expression"
+			],
+			"espreeKeys": [
+				"expression"
+			],
+			"espree": true
+		},
+		"ClassBody": {
+			"props": {
+				"body": {
+					"kinds": [
+						"nodes"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": true
+				}
+			},
+			"tsKeys": [
+				"body"
+			],
+			"espreeKeys": [
+				"body"
+			],
+			"espree": true
+		},
+		"ClassDeclaration": {
+			"props": {
+				"abstract": {
+					"kinds": [
+						"boolean"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": false
+				},
+				"body": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": true
+				},
+				"declare": {
+					"kinds": [
+						"boolean"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": false
+				},
+				"decorators": {
+					"kinds": [
+						"nodes"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": false
+				},
+				"id": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": true,
+					"undefinable": false,
+					"espree": true
+				},
+				"implements": {
+					"kinds": [
+						"nodes"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": false
+				},
+				"superClass": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": true,
+					"undefinable": false,
+					"espree": true
+				},
+				"superTypeArguments": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": true,
+					"espree": false
+				},
+				"typeParameters": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": true,
+					"espree": false
+				}
+			},
+			"tsKeys": [
+				"decorators",
+				"id",
+				"typeParameters",
+				"superClass",
+				"superTypeArguments",
+				"implements",
+				"body"
+			],
+			"espreeKeys": [
+				"id",
+				"superClass",
+				"body"
+			],
+			"espree": true
+		},
+		"ClassExpression": {
+			"props": {
+				"abstract": {
+					"kinds": [
+						"boolean"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": false
+				},
+				"body": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": true
+				},
+				"declare": {
+					"kinds": [
+						"boolean"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": false
+				},
+				"decorators": {
+					"kinds": [
+						"nodes"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": false
+				},
+				"id": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": true,
+					"undefinable": false,
+					"espree": true
+				},
+				"implements": {
+					"kinds": [
+						"nodes"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": false
+				},
+				"superClass": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": true,
+					"undefinable": false,
+					"espree": true
+				},
+				"superTypeArguments": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": true,
+					"espree": false
+				},
+				"typeParameters": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": true,
+					"espree": false
+				}
+			},
+			"tsKeys": [
+				"decorators",
+				"id",
+				"typeParameters",
+				"superClass",
+				"superTypeArguments",
+				"implements",
+				"body"
+			],
+			"espreeKeys": [
+				"id",
+				"superClass",
+				"body"
+			],
+			"espree": true
+		},
+		"ConditionalExpression": {
+			"props": {
+				"alternate": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": true
+				},
+				"consequent": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": true
+				},
+				"test": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": true
+				}
+			},
+			"tsKeys": [
+				"test",
+				"consequent",
+				"alternate"
+			],
+			"espreeKeys": [
+				"test",
+				"consequent",
+				"alternate"
+			],
+			"espree": true
+		},
+		"ContinueStatement": {
+			"props": {
+				"label": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": true,
+					"undefinable": false,
+					"espree": true
+				}
+			},
+			"tsKeys": [
+				"label"
+			],
+			"espreeKeys": [
+				"label"
+			],
+			"espree": true
+		},
+		"DebuggerStatement": {
+			"props": {},
+			"tsKeys": [],
+			"espreeKeys": [],
+			"espree": true
+		},
+		"Decorator": {
+			"props": {
+				"expression": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": false
+				}
+			},
+			"tsKeys": [
+				"expression"
+			],
+			"espreeKeys": null,
+			"espree": false
+		},
+		"DoWhileStatement": {
+			"props": {
+				"body": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": true
+				},
+				"test": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": true
+				}
+			},
+			"tsKeys": [
+				"body",
+				"test"
+			],
+			"espreeKeys": [
+				"body",
+				"test"
+			],
+			"espree": true
+		},
+		"EmptyStatement": {
+			"props": {},
+			"tsKeys": [],
+			"espreeKeys": [],
+			"espree": true
+		},
+		"ExportAllDeclaration": {
+			"props": {
+				"assertions": {
+					"kinds": [
+						"nodes"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": false
+				},
+				"attributes": {
+					"kinds": [
+						"nodes"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": true
+				},
+				"exportKind": {
+					"kinds": [
+						"string"
+					],
+					"literals": [
+						"type",
+						"value"
+					],
+					"nullable": false,
+					"undefinable": false,
+					"espree": false
+				},
+				"exported": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": true,
+					"undefinable": false,
+					"espree": true
+				},
+				"source": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": true
+				}
+			},
+			"tsKeys": [
+				"exported",
+				"source",
+				"attributes"
+			],
+			"espreeKeys": [
+				"exported",
+				"source",
+				"attributes"
+			],
+			"espree": true
+		},
+		"ExportDefaultDeclaration": {
+			"props": {
+				"declaration": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": true
+				},
+				"exportKind": {
+					"kinds": [
+						"string"
+					],
+					"literals": [
+						"value"
+					],
+					"nullable": false,
+					"undefinable": false,
+					"espree": false
+				}
+			},
+			"tsKeys": [
+				"declaration"
+			],
+			"espreeKeys": [
+				"declaration"
+			],
+			"espree": true
+		},
+		"ExportNamedDeclaration": {
+			"props": {
+				"assertions": {
+					"kinds": [
+						"nodes"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": false
+				},
+				"attributes": {
+					"kinds": [
+						"nodes"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": true
+				},
+				"declaration": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": true,
+					"undefinable": false,
+					"espree": true
+				},
+				"exportKind": {
+					"kinds": [
+						"string"
+					],
+					"literals": [
+						"type",
+						"value"
+					],
+					"nullable": false,
+					"undefinable": false,
+					"espree": false
+				},
+				"source": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": true,
+					"undefinable": false,
+					"espree": true
+				},
+				"specifiers": {
+					"kinds": [
+						"nodes"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": true
+				}
+			},
+			"tsKeys": [
+				"declaration",
+				"specifiers",
+				"source",
+				"attributes"
+			],
+			"espreeKeys": [
+				"declaration",
+				"specifiers",
+				"source",
+				"attributes"
+			],
+			"espree": true
+		},
+		"ExportSpecifier": {
+			"props": {
+				"exportKind": {
+					"kinds": [
+						"string"
+					],
+					"literals": [
+						"type",
+						"value"
+					],
+					"nullable": false,
+					"undefinable": false,
+					"espree": false
+				},
+				"exported": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": true
+				},
+				"local": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": true
+				}
+			},
+			"tsKeys": [
+				"local",
+				"exported"
+			],
+			"espreeKeys": [
+				"local",
+				"exported"
+			],
+			"espree": true
+		},
+		"ExpressionStatement": {
+			"props": {
+				"directive": {
+					"kinds": [
+						"string"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": true,
+					"espree": true
+				},
+				"expression": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": true
+				}
+			},
+			"tsKeys": [
+				"expression"
+			],
+			"espreeKeys": [
+				"expression"
+			],
+			"espree": true
+		},
+		"ForInStatement": {
+			"props": {
+				"body": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": true
+				},
+				"left": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": true
+				},
+				"right": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": true
+				}
+			},
+			"tsKeys": [
+				"left",
+				"right",
+				"body"
+			],
+			"espreeKeys": [
+				"left",
+				"right",
+				"body"
+			],
+			"espree": true
+		},
+		"ForOfStatement": {
+			"props": {
+				"await": {
+					"kinds": [
+						"boolean"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": true
+				},
+				"body": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": true
+				},
+				"left": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": true
+				},
+				"right": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": true
+				}
+			},
+			"tsKeys": [
+				"left",
+				"right",
+				"body"
+			],
+			"espreeKeys": [
+				"left",
+				"right",
+				"body"
+			],
+			"espree": true
+		},
+		"ForStatement": {
+			"props": {
+				"body": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": true
+				},
+				"init": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": true,
+					"undefinable": false,
+					"espree": true
+				},
+				"test": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": true,
+					"undefinable": false,
+					"espree": true
+				},
+				"update": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": true,
+					"undefinable": false,
+					"espree": true
+				}
+			},
+			"tsKeys": [
+				"init",
+				"test",
+				"update",
+				"body"
+			],
+			"espreeKeys": [
+				"init",
+				"test",
+				"update",
+				"body"
+			],
+			"espree": true
+		},
+		"FunctionDeclaration": {
+			"props": {
+				"async": {
+					"kinds": [
+						"boolean"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": true
+				},
+				"body": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": true
+				},
+				"declare": {
+					"kinds": [
+						"boolean"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": false
+				},
+				"expression": {
+					"kinds": [
+						"boolean"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": true
+				},
+				"generator": {
+					"kinds": [
+						"boolean"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": true
+				},
+				"id": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": true,
+					"undefinable": false,
+					"espree": true
+				},
+				"params": {
+					"kinds": [
+						"nodes"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": true
+				},
+				"returnType": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": true,
+					"espree": false
+				},
+				"typeParameters": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": true,
+					"espree": false
+				}
+			},
+			"tsKeys": [
+				"id",
+				"typeParameters",
+				"params",
+				"returnType",
+				"body"
+			],
+			"espreeKeys": [
+				"id",
+				"params",
+				"body"
+			],
+			"espree": true
+		},
+		"FunctionExpression": {
+			"props": {
+				"async": {
+					"kinds": [
+						"boolean"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": true
+				},
+				"body": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": true
+				},
+				"declare": {
+					"kinds": [
+						"boolean"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": false
+				},
+				"expression": {
+					"kinds": [
+						"boolean"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": true
+				},
+				"generator": {
+					"kinds": [
+						"boolean"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": true
+				},
+				"id": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": true,
+					"undefinable": false,
+					"espree": true
+				},
+				"params": {
+					"kinds": [
+						"nodes"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": true
+				},
+				"returnType": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": true,
+					"espree": false
+				},
+				"typeParameters": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": true,
+					"espree": false
+				}
+			},
+			"tsKeys": [
+				"id",
+				"typeParameters",
+				"params",
+				"returnType",
+				"body"
+			],
+			"espreeKeys": [
+				"id",
+				"params",
+				"body"
+			],
+			"espree": true
+		},
+		"Identifier": {
+			"props": {
+				"decorators": {
+					"kinds": [
+						"nodes"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": false
+				},
+				"name": {
+					"kinds": [
+						"string"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": true
+				},
+				"optional": {
+					"kinds": [
+						"boolean"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": false
+				},
+				"typeAnnotation": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": true,
+					"espree": false
+				}
+			},
+			"tsKeys": [
+				"decorators",
+				"typeAnnotation"
+			],
+			"espreeKeys": [],
+			"espree": true
+		},
+		"IfStatement": {
+			"props": {
+				"alternate": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": true,
+					"undefinable": false,
+					"espree": true
+				},
+				"consequent": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": true
+				},
+				"test": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": true
+				}
+			},
+			"tsKeys": [
+				"test",
+				"consequent",
+				"alternate"
+			],
+			"espreeKeys": [
+				"test",
+				"consequent",
+				"alternate"
+			],
+			"espree": true
+		},
+		"ImportAttribute": {
+			"props": {
+				"key": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": true
+				},
+				"value": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": true
+				}
+			},
+			"tsKeys": [
+				"key",
+				"value"
+			],
+			"espreeKeys": [
+				"key",
+				"value"
+			],
+			"espree": true
+		},
+		"ImportDeclaration": {
+			"props": {
+				"assertions": {
+					"kinds": [
+						"nodes"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": false
+				},
+				"attributes": {
+					"kinds": [
+						"nodes"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": true
+				},
+				"importKind": {
+					"kinds": [
+						"string"
+					],
+					"literals": [
+						"type",
+						"value"
+					],
+					"nullable": false,
+					"undefinable": false,
+					"espree": false
+				},
+				"phase": {
+					"kinds": [
+						"string"
+					],
+					"literals": [
+						"defer"
+					],
+					"nullable": true,
+					"undefinable": false,
+					"espree": false
+				},
+				"source": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": true
+				},
+				"specifiers": {
+					"kinds": [
+						"nodes"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": true
+				}
+			},
+			"tsKeys": [
+				"specifiers",
+				"source",
+				"attributes"
+			],
+			"espreeKeys": [
+				"specifiers",
+				"source",
+				"attributes"
+			],
+			"espree": true
+		},
+		"ImportDefaultSpecifier": {
+			"props": {
+				"local": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": true
+				}
+			},
+			"tsKeys": [
+				"local"
+			],
+			"espreeKeys": [
+				"local"
+			],
+			"espree": true
+		},
+		"ImportExpression": {
+			"props": {
+				"attributes": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": true,
+					"undefinable": false,
+					"espree": false
+				},
+				"options": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": true,
+					"undefinable": false,
+					"espree": true
+				},
+				"phase": {
+					"kinds": [
+						"string"
+					],
+					"literals": [
+						"defer"
+					],
+					"nullable": true,
+					"undefinable": false,
+					"espree": false
+				},
+				"source": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": true
+				}
+			},
+			"tsKeys": [
+				"source",
+				"options"
+			],
+			"espreeKeys": [
+				"source",
+				"options"
+			],
+			"espree": true
+		},
+		"ImportNamespaceSpecifier": {
+			"props": {
+				"local": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": true
+				}
+			},
+			"tsKeys": [
+				"local"
+			],
+			"espreeKeys": [
+				"local"
+			],
+			"espree": true
+		},
+		"ImportSpecifier": {
+			"props": {
+				"importKind": {
+					"kinds": [
+						"string"
+					],
+					"literals": [
+						"type",
+						"value"
+					],
+					"nullable": false,
+					"undefinable": false,
+					"espree": false
+				},
+				"imported": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": true
+				},
+				"local": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": true
+				}
+			},
+			"tsKeys": [
+				"imported",
+				"local"
+			],
+			"espreeKeys": [
+				"imported",
+				"local"
+			],
+			"espree": true
+		},
+		"JSXAttribute": {
+			"props": {
+				"name": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": true
+				},
+				"value": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": true,
+					"undefinable": false,
+					"espree": true
+				}
+			},
+			"tsKeys": [
+				"name",
+				"value"
+			],
+			"espreeKeys": [
+				"name",
+				"value"
+			],
+			"espree": true
+		},
+		"JSXClosingElement": {
+			"props": {
+				"name": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": true
+				}
+			},
+			"tsKeys": [
+				"name"
+			],
+			"espreeKeys": [
+				"name"
+			],
+			"espree": true
+		},
+		"JSXClosingFragment": {
+			"props": {},
+			"tsKeys": [],
+			"espreeKeys": [],
+			"espree": true
+		},
+		"JSXElement": {
+			"props": {
+				"children": {
+					"kinds": [
+						"nodes"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": true
+				},
+				"closingElement": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": true,
+					"undefinable": false,
+					"espree": true
+				},
+				"openingElement": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": true
+				}
+			},
+			"tsKeys": [
+				"openingElement",
+				"children",
+				"closingElement"
+			],
+			"espreeKeys": [
+				"openingElement",
+				"children",
+				"closingElement"
+			],
+			"espree": true
+		},
+		"JSXEmptyExpression": {
+			"props": {},
+			"tsKeys": [],
+			"espreeKeys": [],
+			"espree": true
+		},
+		"JSXExpressionContainer": {
+			"props": {
+				"expression": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": true
+				}
+			},
+			"tsKeys": [
+				"expression"
+			],
+			"espreeKeys": [
+				"expression"
+			],
+			"espree": true
+		},
+		"JSXFragment": {
+			"props": {
+				"children": {
+					"kinds": [
+						"nodes"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": true
+				},
+				"closingFragment": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": true
+				},
+				"openingFragment": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": true
+				}
+			},
+			"tsKeys": [
+				"openingFragment",
+				"children",
+				"closingFragment"
+			],
+			"espreeKeys": [
+				"openingFragment",
+				"children",
+				"closingFragment"
+			],
+			"espree": true
+		},
+		"JSXIdentifier": {
+			"props": {
+				"name": {
+					"kinds": [
+						"string"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": true
+				}
+			},
+			"tsKeys": [],
+			"espreeKeys": [],
+			"espree": true
+		},
+		"JSXMemberExpression": {
+			"props": {
+				"object": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": true
+				},
+				"property": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": true
+				}
+			},
+			"tsKeys": [
+				"object",
+				"property"
+			],
+			"espreeKeys": [
+				"object",
+				"property"
+			],
+			"espree": true
+		},
+		"JSXNamespacedName": {
+			"props": {
+				"name": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": true
+				},
+				"namespace": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": true
+				}
+			},
+			"tsKeys": [
+				"namespace",
+				"name"
+			],
+			"espreeKeys": [
+				"namespace",
+				"name"
+			],
+			"espree": true
+		},
+		"JSXOpeningElement": {
+			"props": {
+				"attributes": {
+					"kinds": [
+						"nodes"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": true
+				},
+				"name": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": true
+				},
+				"selfClosing": {
+					"kinds": [
+						"boolean"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": true
+				},
+				"typeArguments": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": true,
+					"espree": false
+				}
+			},
+			"tsKeys": [
+				"name",
+				"typeArguments",
+				"attributes"
+			],
+			"espreeKeys": [
+				"name",
+				"attributes"
+			],
+			"espree": true
+		},
+		"JSXOpeningFragment": {
+			"props": {},
+			"tsKeys": [],
+			"espreeKeys": [],
+			"espree": true
+		},
+		"JSXSpreadAttribute": {
+			"props": {
+				"argument": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": true
+				}
+			},
+			"tsKeys": [
+				"argument"
+			],
+			"espreeKeys": [
+				"argument"
+			],
+			"espree": true
+		},
+		"JSXSpreadChild": {
+			"props": {
+				"expression": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": false
+				}
+			},
+			"tsKeys": [
+				"expression"
+			],
+			"espreeKeys": [
+				"expression"
+			],
+			"espree": true
+		},
+		"JSXText": {
+			"props": {
+				"raw": {
+					"kinds": [
+						"string"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": true
+				},
+				"value": {
+					"kinds": [
+						"string"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": true
+				}
+			},
+			"tsKeys": [],
+			"espreeKeys": [],
+			"espree": true
+		},
+		"LabeledStatement": {
+			"props": {
+				"body": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": true
+				},
+				"label": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": true
+				}
+			},
+			"tsKeys": [
+				"label",
+				"body"
+			],
+			"espreeKeys": [
+				"label",
+				"body"
+			],
+			"espree": true
+		},
+		"Literal": {
+			"props": {
+				"bigint": {
+					"kinds": [
+						"string"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": true,
+					"espree": true
+				},
+				"raw": {
+					"kinds": [
+						"string"
+					],
+					"literals": [
+						"false",
+						"null",
+						"true"
+					],
+					"nullable": false,
+					"undefinable": false,
+					"espree": true
+				},
+				"regex": {
+					"kinds": [
+						"object"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": true,
+					"espree": true
+				},
+				"value": {
+					"kinds": [
+						"bigint",
+						"boolean",
+						"number",
+						"regexp",
+						"string"
+					],
+					"literals": [],
+					"nullable": true,
+					"undefinable": false,
+					"espree": true
+				}
+			},
+			"tsKeys": [],
+			"espreeKeys": [],
+			"espree": true
+		},
+		"LogicalExpression": {
+			"props": {
+				"left": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": true
+				},
+				"operator": {
+					"kinds": [
+						"string"
+					],
+					"literals": [
+						"&&",
+						"??",
+						"||"
+					],
+					"nullable": false,
+					"undefinable": false,
+					"espree": true
+				},
+				"right": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": true
+				}
+			},
+			"tsKeys": [
+				"left",
+				"right"
+			],
+			"espreeKeys": [
+				"left",
+				"right"
+			],
+			"espree": true
+		},
+		"MemberExpression": {
+			"props": {
+				"computed": {
+					"kinds": [
+						"boolean"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": true
+				},
+				"object": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": true
+				},
+				"optional": {
+					"kinds": [
+						"boolean"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": true
+				},
+				"property": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": true
+				}
+			},
+			"tsKeys": [
+				"object",
+				"property"
+			],
+			"espreeKeys": [
+				"object",
+				"property"
+			],
+			"espree": true
+		},
+		"MetaProperty": {
+			"props": {
+				"meta": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": true
+				},
+				"property": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": true
+				}
+			},
+			"tsKeys": [
+				"meta",
+				"property"
+			],
+			"espreeKeys": [
+				"meta",
+				"property"
+			],
+			"espree": true
+		},
+		"MethodDefinition": {
+			"props": {
+				"accessibility": {
+					"kinds": [
+						"string"
+					],
+					"literals": [
+						"private",
+						"protected",
+						"public"
+					],
+					"nullable": false,
+					"undefinable": true,
+					"espree": false
+				},
+				"computed": {
+					"kinds": [
+						"boolean"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": true
+				},
+				"decorators": {
+					"kinds": [
+						"nodes"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": false
+				},
+				"key": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": true
+				},
+				"kind": {
+					"kinds": [
+						"string"
+					],
+					"literals": [
+						"constructor",
+						"get",
+						"method",
+						"set"
+					],
+					"nullable": false,
+					"undefinable": false,
+					"espree": true
+				},
+				"optional": {
+					"kinds": [
+						"boolean"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": false
+				},
+				"override": {
+					"kinds": [
+						"boolean"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": false
+				},
+				"static": {
+					"kinds": [
+						"boolean"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": true
+				},
+				"value": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": true
+				}
+			},
+			"tsKeys": [
+				"decorators",
+				"key",
+				"value"
+			],
+			"espreeKeys": [
+				"key",
+				"value"
+			],
+			"espree": true
+		},
+		"NewExpression": {
+			"props": {
+				"arguments": {
+					"kinds": [
+						"nodes"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": true
+				},
+				"callee": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": true
+				},
+				"typeArguments": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": true,
+					"espree": false
+				}
+			},
+			"tsKeys": [
+				"callee",
+				"typeArguments",
+				"arguments"
+			],
+			"espreeKeys": [
+				"callee",
+				"arguments"
+			],
+			"espree": true
+		},
+		"ObjectExpression": {
+			"props": {
+				"properties": {
+					"kinds": [
+						"nodes"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": true
+				}
+			},
+			"tsKeys": [
+				"properties"
+			],
+			"espreeKeys": [
+				"properties"
+			],
+			"espree": true
+		},
+		"ObjectPattern": {
+			"props": {
+				"decorators": {
+					"kinds": [
+						"nodes"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": false
+				},
+				"optional": {
+					"kinds": [
+						"boolean"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": false
+				},
+				"properties": {
+					"kinds": [
+						"nodes"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": true
+				},
+				"typeAnnotation": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": true,
+					"espree": false
+				}
+			},
+			"tsKeys": [
+				"decorators",
+				"properties",
+				"typeAnnotation"
+			],
+			"espreeKeys": [
+				"properties"
+			],
+			"espree": true
+		},
+		"PrivateIdentifier": {
+			"props": {
+				"name": {
+					"kinds": [
+						"string"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": true
+				}
+			},
+			"tsKeys": [],
+			"espreeKeys": [],
+			"espree": true
+		},
+		"Program": {
+			"props": {
+				"body": {
+					"kinds": [
+						"nodes"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": true
+				},
+				"comments": {
+					"kinds": [
+						"nodes"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": true,
+					"espree": false
+				},
+				"sourceType": {
+					"kinds": [
+						"string"
+					],
+					"literals": [
+						"module",
+						"script"
+					],
+					"nullable": false,
+					"undefinable": false,
+					"espree": true
+				},
+				"tokens": {
+					"kinds": [
+						"nodes"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": true,
+					"espree": false
+				}
+			},
+			"tsKeys": [
+				"body"
+			],
+			"espreeKeys": [
+				"body"
+			],
+			"espree": true
+		},
+		"Property": {
+			"props": {
+				"computed": {
+					"kinds": [
+						"boolean"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": true
+				},
+				"key": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": true
+				},
+				"kind": {
+					"kinds": [
+						"string"
+					],
+					"literals": [
+						"get",
+						"init",
+						"set"
+					],
+					"nullable": false,
+					"undefinable": false,
+					"espree": true
+				},
+				"method": {
+					"kinds": [
+						"boolean"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": true
+				},
+				"optional": {
+					"kinds": [
+						"boolean"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": false
+				},
+				"shorthand": {
+					"kinds": [
+						"boolean"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": true
+				},
+				"value": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": true
+				}
+			},
+			"tsKeys": [
+				"key",
+				"value"
+			],
+			"espreeKeys": [
+				"key",
+				"value"
+			],
+			"espree": true
+		},
+		"PropertyDefinition": {
+			"props": {
+				"accessibility": {
+					"kinds": [
+						"string"
+					],
+					"literals": [
+						"private",
+						"protected",
+						"public"
+					],
+					"nullable": false,
+					"undefinable": true,
+					"espree": false
+				},
+				"computed": {
+					"kinds": [
+						"boolean"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": true
+				},
+				"declare": {
+					"kinds": [
+						"boolean"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": false
+				},
+				"decorators": {
+					"kinds": [
+						"nodes"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": false
+				},
+				"definite": {
+					"kinds": [
+						"boolean"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": false
+				},
+				"key": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": true
+				},
+				"optional": {
+					"kinds": [
+						"boolean"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": false
+				},
+				"override": {
+					"kinds": [
+						"boolean"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": false
+				},
+				"readonly": {
+					"kinds": [
+						"boolean"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": false
+				},
+				"static": {
+					"kinds": [
+						"boolean"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": true
+				},
+				"typeAnnotation": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": true,
+					"espree": false
+				},
+				"value": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": true,
+					"undefinable": false,
+					"espree": true
+				}
+			},
+			"tsKeys": [
+				"decorators",
+				"key",
+				"typeAnnotation",
+				"value"
+			],
+			"espreeKeys": [
+				"key",
+				"value"
+			],
+			"espree": true
+		},
+		"RestElement": {
+			"props": {
+				"argument": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": true
+				},
+				"decorators": {
+					"kinds": [
+						"nodes"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": false
+				},
+				"optional": {
+					"kinds": [
+						"boolean"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": false
+				},
+				"typeAnnotation": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": true,
+					"espree": false
+				},
+				"value": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": true,
+					"espree": false
+				}
+			},
+			"tsKeys": [
+				"decorators",
+				"argument",
+				"typeAnnotation"
+			],
+			"espreeKeys": [
+				"argument"
+			],
+			"espree": true
+		},
+		"ReturnStatement": {
+			"props": {
+				"argument": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": true,
+					"undefinable": false,
+					"espree": true
+				}
+			},
+			"tsKeys": [
+				"argument"
+			],
+			"espreeKeys": [
+				"argument"
+			],
+			"espree": true
+		},
+		"SequenceExpression": {
+			"props": {
+				"expressions": {
+					"kinds": [
+						"nodes"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": true
+				}
+			},
+			"tsKeys": [
+				"expressions"
+			],
+			"espreeKeys": [
+				"expressions"
+			],
+			"espree": true
+		},
+		"SpreadElement": {
+			"props": {
+				"argument": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": true
+				}
+			},
+			"tsKeys": [
+				"argument"
+			],
+			"espreeKeys": [
+				"argument"
+			],
+			"espree": true
+		},
+		"StaticBlock": {
+			"props": {
+				"body": {
+					"kinds": [
+						"nodes"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": true
+				}
+			},
+			"tsKeys": [
+				"body"
+			],
+			"espreeKeys": [
+				"body"
+			],
+			"espree": true
+		},
+		"Super": {
+			"props": {},
+			"tsKeys": [],
+			"espreeKeys": [],
+			"espree": true
+		},
+		"SwitchCase": {
+			"props": {
+				"consequent": {
+					"kinds": [
+						"nodes"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": true
+				},
+				"test": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": true,
+					"undefinable": false,
+					"espree": true
+				}
+			},
+			"tsKeys": [
+				"test",
+				"consequent"
+			],
+			"espreeKeys": [
+				"test",
+				"consequent"
+			],
+			"espree": true
+		},
+		"SwitchStatement": {
+			"props": {
+				"cases": {
+					"kinds": [
+						"nodes"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": true
+				},
+				"discriminant": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": true
+				}
+			},
+			"tsKeys": [
+				"discriminant",
+				"cases"
+			],
+			"espreeKeys": [
+				"discriminant",
+				"cases"
+			],
+			"espree": true
+		},
+		"TSAbstractAccessorProperty": {
+			"props": {
+				"accessibility": {
+					"kinds": [
+						"string"
+					],
+					"literals": [
+						"private",
+						"protected",
+						"public"
+					],
+					"nullable": false,
+					"undefinable": true,
+					"espree": false
+				},
+				"computed": {
+					"kinds": [
+						"boolean"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": false
+				},
+				"declare": {
+					"kinds": [
+						"boolean"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": false
+				},
+				"decorators": {
+					"kinds": [
+						"nodes"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": false
+				},
+				"definite": {
+					"kinds": [
+						"boolean"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": false
+				},
+				"key": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": false
+				},
+				"optional": {
+					"kinds": [
+						"boolean"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": false
+				},
+				"override": {
+					"kinds": [
+						"boolean"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": false
+				},
+				"readonly": {
+					"kinds": [
+						"boolean"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": false
+				},
+				"static": {
+					"kinds": [
+						"boolean"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": false
+				},
+				"typeAnnotation": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": true,
+					"espree": false
+				},
+				"value": {
+					"kinds": [],
+					"literals": [],
+					"nullable": true,
+					"undefinable": false,
+					"espree": false
+				}
+			},
+			"tsKeys": [
+				"decorators",
+				"key",
+				"typeAnnotation"
+			],
+			"espreeKeys": null,
+			"espree": false
+		},
+		"TSAbstractKeyword": {
+			"props": {},
+			"tsKeys": [],
+			"espreeKeys": null,
+			"espree": false
+		},
+		"TSAbstractMethodDefinition": {
+			"props": {
+				"accessibility": {
+					"kinds": [
+						"string"
+					],
+					"literals": [
+						"private",
+						"protected",
+						"public"
+					],
+					"nullable": false,
+					"undefinable": true,
+					"espree": false
+				},
+				"computed": {
+					"kinds": [
+						"boolean"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": false
+				},
+				"decorators": {
+					"kinds": [
+						"nodes"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": false
+				},
+				"key": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": false
+				},
+				"kind": {
+					"kinds": [
+						"string"
+					],
+					"literals": [
+						"constructor",
+						"get",
+						"method",
+						"set"
+					],
+					"nullable": false,
+					"undefinable": false,
+					"espree": false
+				},
+				"optional": {
+					"kinds": [
+						"boolean"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": false
+				},
+				"override": {
+					"kinds": [
+						"boolean"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": false
+				},
+				"static": {
+					"kinds": [
+						"boolean"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": false
+				},
+				"value": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": false
+				}
+			},
+			"tsKeys": [
+				"key",
+				"value"
+			],
+			"espreeKeys": null,
+			"espree": false
+		},
+		"TSAbstractPropertyDefinition": {
+			"props": {
+				"accessibility": {
+					"kinds": [
+						"string"
+					],
+					"literals": [
+						"private",
+						"protected",
+						"public"
+					],
+					"nullable": false,
+					"undefinable": true,
+					"espree": false
+				},
+				"computed": {
+					"kinds": [
+						"boolean"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": false
+				},
+				"declare": {
+					"kinds": [
+						"boolean"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": false
+				},
+				"decorators": {
+					"kinds": [
+						"nodes"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": false
+				},
+				"definite": {
+					"kinds": [
+						"boolean"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": false
+				},
+				"key": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": false
+				},
+				"optional": {
+					"kinds": [
+						"boolean"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": false
+				},
+				"override": {
+					"kinds": [
+						"boolean"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": false
+				},
+				"readonly": {
+					"kinds": [
+						"boolean"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": false
+				},
+				"static": {
+					"kinds": [
+						"boolean"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": false
+				},
+				"typeAnnotation": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": true,
+					"espree": false
+				},
+				"value": {
+					"kinds": [],
+					"literals": [],
+					"nullable": true,
+					"undefinable": false,
+					"espree": false
+				}
+			},
+			"tsKeys": [
+				"decorators",
+				"key",
+				"typeAnnotation"
+			],
+			"espreeKeys": null,
+			"espree": false
+		},
+		"TSAnyKeyword": {
+			"props": {},
+			"tsKeys": [],
+			"espreeKeys": null,
+			"espree": false
+		},
+		"TSArrayType": {
+			"props": {
+				"elementType": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": false
+				}
+			},
+			"tsKeys": [
+				"elementType"
+			],
+			"espreeKeys": null,
+			"espree": false
+		},
+		"TSAsExpression": {
+			"props": {
+				"expression": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": false
+				},
+				"typeAnnotation": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": false
+				}
+			},
+			"tsKeys": [
+				"expression",
+				"typeAnnotation"
+			],
+			"espreeKeys": null,
+			"espree": false
+		},
+		"TSAsyncKeyword": {
+			"props": {},
+			"tsKeys": [],
+			"espreeKeys": null,
+			"espree": false
+		},
+		"TSBigIntKeyword": {
+			"props": {},
+			"tsKeys": [],
+			"espreeKeys": null,
+			"espree": false
+		},
+		"TSBooleanKeyword": {
+			"props": {},
+			"tsKeys": [],
+			"espreeKeys": null,
+			"espree": false
+		},
+		"TSCallSignatureDeclaration": {
+			"props": {
+				"params": {
+					"kinds": [
+						"nodes"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": false
+				},
+				"returnType": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": true,
+					"espree": false
+				},
+				"typeParameters": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": true,
+					"espree": false
+				}
+			},
+			"tsKeys": [
+				"typeParameters",
+				"params",
+				"returnType"
+			],
+			"espreeKeys": null,
+			"espree": false
+		},
+		"TSClassImplements": {
+			"props": {
+				"expression": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": false
+				},
+				"typeArguments": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": true,
+					"espree": false
+				}
+			},
+			"tsKeys": [
+				"expression",
+				"typeArguments"
+			],
+			"espreeKeys": null,
+			"espree": false
+		},
+		"TSConditionalType": {
+			"props": {
+				"checkType": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": false
+				},
+				"extendsType": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": false
+				},
+				"falseType": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": false
+				},
+				"trueType": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": false
+				}
+			},
+			"tsKeys": [
+				"checkType",
+				"extendsType",
+				"trueType",
+				"falseType"
+			],
+			"espreeKeys": null,
+			"espree": false
+		},
+		"TSConstructSignatureDeclaration": {
+			"props": {
+				"params": {
+					"kinds": [
+						"nodes"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": false
+				},
+				"returnType": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": true,
+					"espree": false
+				},
+				"typeParameters": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": true,
+					"espree": false
+				}
+			},
+			"tsKeys": [
+				"typeParameters",
+				"params",
+				"returnType"
+			],
+			"espreeKeys": null,
+			"espree": false
+		},
+		"TSConstructorType": {
+			"props": {
+				"abstract": {
+					"kinds": [
+						"boolean"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": false
+				},
+				"params": {
+					"kinds": [
+						"nodes"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": false
+				},
+				"returnType": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": true,
+					"espree": false
+				},
+				"typeParameters": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": true,
+					"espree": false
+				}
+			},
+			"tsKeys": [
+				"typeParameters",
+				"params",
+				"returnType"
+			],
+			"espreeKeys": null,
+			"espree": false
+		},
+		"TSDeclareFunction": {
+			"props": {
+				"async": {
+					"kinds": [
+						"boolean"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": false
+				},
+				"body": {
+					"kinds": [],
+					"literals": [],
+					"nullable": false,
+					"undefinable": true,
+					"espree": false
+				},
+				"declare": {
+					"kinds": [
+						"boolean"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": false
+				},
+				"expression": {
+					"kinds": [
+						"boolean"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": false
+				},
+				"generator": {
+					"kinds": [
+						"boolean"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": false
+				},
+				"id": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": true,
+					"undefinable": false,
+					"espree": false
+				},
+				"params": {
+					"kinds": [
+						"nodes"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": false
+				},
+				"returnType": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": true,
+					"espree": false
+				},
+				"typeParameters": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": true,
+					"espree": false
+				}
+			},
+			"tsKeys": [
+				"id",
+				"typeParameters",
+				"params",
+				"returnType",
+				"body"
+			],
+			"espreeKeys": null,
+			"espree": false
+		},
+		"TSDeclareKeyword": {
+			"props": {},
+			"tsKeys": [],
+			"espreeKeys": null,
+			"espree": false
+		},
+		"TSEmptyBodyFunctionExpression": {
+			"props": {
+				"async": {
+					"kinds": [
+						"boolean"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": false
+				},
+				"body": {
+					"kinds": [],
+					"literals": [],
+					"nullable": true,
+					"undefinable": false,
+					"espree": false
+				},
+				"declare": {
+					"kinds": [
+						"boolean"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": false
+				},
+				"expression": {
+					"kinds": [
+						"boolean"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": false
+				},
+				"generator": {
+					"kinds": [
+						"boolean"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": false
+				},
+				"id": {
+					"kinds": [],
+					"literals": [],
+					"nullable": true,
+					"undefinable": false,
+					"espree": false
+				},
+				"params": {
+					"kinds": [
+						"nodes"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": false
+				},
+				"returnType": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": true,
+					"espree": false
+				},
+				"typeParameters": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": true,
+					"espree": false
+				}
+			},
+			"tsKeys": [
+				"id",
+				"typeParameters",
+				"params",
+				"returnType"
+			],
+			"espreeKeys": null,
+			"espree": false
+		},
+		"TSEnumBody": {
+			"props": {
+				"members": {
+					"kinds": [
+						"nodes"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": false
+				}
+			},
+			"tsKeys": [
+				"members"
+			],
+			"espreeKeys": null,
+			"espree": false
+		},
+		"TSEnumDeclaration": {
+			"props": {
+				"body": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": false
+				},
+				"const": {
+					"kinds": [
+						"boolean"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": false
+				},
+				"declare": {
+					"kinds": [
+						"boolean"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": false
+				},
+				"id": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": false
+				},
+				"members": {
+					"kinds": [
+						"nodes"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": false
+				}
+			},
+			"tsKeys": [
+				"id",
+				"body"
+			],
+			"espreeKeys": null,
+			"espree": false
+		},
+		"TSEnumMember": {
+			"props": {
+				"computed": {
+					"kinds": [
+						"boolean"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": false
+				},
+				"id": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": false
+				},
+				"initializer": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": true,
+					"espree": false
+				}
+			},
+			"tsKeys": [
+				"id",
+				"initializer"
+			],
+			"espreeKeys": null,
+			"espree": false
+		},
+		"TSExportAssignment": {
+			"props": {
+				"expression": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": false
+				}
+			},
+			"tsKeys": [
+				"expression"
+			],
+			"espreeKeys": null,
+			"espree": false
+		},
+		"TSExportKeyword": {
+			"props": {},
+			"tsKeys": [],
+			"espreeKeys": null,
+			"espree": false
+		},
+		"TSExternalModuleReference": {
+			"props": {
+				"expression": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": false
+				}
+			},
+			"tsKeys": [
+				"expression"
+			],
+			"espreeKeys": null,
+			"espree": false
+		},
+		"TSFunctionType": {
+			"props": {
+				"params": {
+					"kinds": [
+						"nodes"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": false
+				},
+				"returnType": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": true,
+					"espree": false
+				},
+				"typeParameters": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": true,
+					"espree": false
+				}
+			},
+			"tsKeys": [
+				"typeParameters",
+				"params",
+				"returnType"
+			],
+			"espreeKeys": null,
+			"espree": false
+		},
+		"TSImportEqualsDeclaration": {
+			"props": {
+				"id": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": false
+				},
+				"importKind": {
+					"kinds": [
+						"string"
+					],
+					"literals": [
+						"type",
+						"value"
+					],
+					"nullable": false,
+					"undefinable": false,
+					"espree": false
+				},
+				"moduleReference": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": false
+				}
+			},
+			"tsKeys": [
+				"id",
+				"moduleReference"
+			],
+			"espreeKeys": null,
+			"espree": false
+		},
+		"TSImportType": {
+			"props": {
+				"argument": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": false
+				},
+				"options": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": true,
+					"undefinable": false,
+					"espree": false
+				},
+				"qualifier": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": true,
+					"undefinable": false,
+					"espree": false
+				},
+				"source": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": false
+				},
+				"typeArguments": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": true,
+					"undefinable": false,
+					"espree": false
+				}
+			},
+			"tsKeys": [
+				"source",
+				"options",
+				"qualifier",
+				"typeArguments"
+			],
+			"espreeKeys": null,
+			"espree": false
+		},
+		"TSIndexSignature": {
+			"props": {
+				"accessibility": {
+					"kinds": [
+						"string"
+					],
+					"literals": [
+						"private",
+						"protected",
+						"public"
+					],
+					"nullable": false,
+					"undefinable": true,
+					"espree": false
+				},
+				"parameters": {
+					"kinds": [
+						"nodes"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": false
+				},
+				"readonly": {
+					"kinds": [
+						"boolean"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": false
+				},
+				"static": {
+					"kinds": [
+						"boolean"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": false
+				},
+				"typeAnnotation": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": true,
+					"espree": false
+				}
+			},
+			"tsKeys": [
+				"parameters",
+				"typeAnnotation"
+			],
+			"espreeKeys": null,
+			"espree": false
+		},
+		"TSIndexedAccessType": {
+			"props": {
+				"indexType": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": false
+				},
+				"objectType": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": false
+				}
+			},
+			"tsKeys": [
+				"objectType",
+				"indexType"
+			],
+			"espreeKeys": null,
+			"espree": false
+		},
+		"TSInferType": {
+			"props": {
+				"typeParameter": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": false
+				}
+			},
+			"tsKeys": [
+				"typeParameter"
+			],
+			"espreeKeys": null,
+			"espree": false
+		},
+		"TSInstantiationExpression": {
+			"props": {
+				"expression": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": false
+				},
+				"typeArguments": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": false
+				}
+			},
+			"tsKeys": [
+				"expression",
+				"typeArguments"
+			],
+			"espreeKeys": null,
+			"espree": false
+		},
+		"TSInterfaceBody": {
+			"props": {
+				"body": {
+					"kinds": [
+						"nodes"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": false
+				}
+			},
+			"tsKeys": [
+				"body"
+			],
+			"espreeKeys": null,
+			"espree": false
+		},
+		"TSInterfaceDeclaration": {
+			"props": {
+				"body": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": false
+				},
+				"declare": {
+					"kinds": [
+						"boolean"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": false
+				},
+				"extends": {
+					"kinds": [
+						"nodes"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": false
+				},
+				"id": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": false
+				},
+				"typeParameters": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": true,
+					"espree": false
+				}
+			},
+			"tsKeys": [
+				"id",
+				"typeParameters",
+				"extends",
+				"body"
+			],
+			"espreeKeys": null,
+			"espree": false
+		},
+		"TSInterfaceHeritage": {
+			"props": {
+				"expression": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": false
+				},
+				"typeArguments": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": true,
+					"espree": false
+				}
+			},
+			"tsKeys": [
+				"expression",
+				"typeArguments"
+			],
+			"espreeKeys": null,
+			"espree": false
+		},
+		"TSIntersectionType": {
+			"props": {
+				"types": {
+					"kinds": [
+						"nodes"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": false
+				}
+			},
+			"tsKeys": [
+				"types"
+			],
+			"espreeKeys": null,
+			"espree": false
+		},
+		"TSIntrinsicKeyword": {
+			"props": {},
+			"tsKeys": [],
+			"espreeKeys": null,
+			"espree": false
+		},
+		"TSLiteralType": {
+			"props": {
+				"literal": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": false
+				}
+			},
+			"tsKeys": [
+				"literal"
+			],
+			"espreeKeys": null,
+			"espree": false
+		},
+		"TSMappedType": {
+			"props": {
+				"constraint": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": false
+				},
+				"key": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": false
+				},
+				"nameType": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": true,
+					"undefinable": false,
+					"espree": false
+				},
+				"optional": {
+					"kinds": [
+						"boolean",
+						"string"
+					],
+					"literals": [
+						"+",
+						"-"
+					],
+					"nullable": false,
+					"undefinable": true,
+					"espree": false
+				},
+				"readonly": {
+					"kinds": [
+						"boolean",
+						"string"
+					],
+					"literals": [
+						"+",
+						"-"
+					],
+					"nullable": false,
+					"undefinable": true,
+					"espree": false
+				},
+				"typeAnnotation": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": true,
+					"espree": false
+				},
+				"typeParameter": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": false
+				}
+			},
+			"tsKeys": [
+				"key",
+				"constraint",
+				"nameType",
+				"typeAnnotation"
+			],
+			"espreeKeys": null,
+			"espree": false
+		},
+		"TSMethodSignature": {
+			"props": {
+				"accessibility": {
+					"kinds": [
+						"string"
+					],
+					"literals": [
+						"private",
+						"protected",
+						"public"
+					],
+					"nullable": false,
+					"undefinable": true,
+					"espree": false
+				},
+				"computed": {
+					"kinds": [
+						"boolean"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": false
+				},
+				"key": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": false
+				},
+				"kind": {
+					"kinds": [
+						"string"
+					],
+					"literals": [
+						"get",
+						"method",
+						"set"
+					],
+					"nullable": false,
+					"undefinable": false,
+					"espree": false
+				},
+				"optional": {
+					"kinds": [
+						"boolean"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": false
+				},
+				"params": {
+					"kinds": [
+						"nodes"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": false
+				},
+				"readonly": {
+					"kinds": [
+						"boolean"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": false
+				},
+				"returnType": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": true,
+					"espree": false
+				},
+				"static": {
+					"kinds": [
+						"boolean"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": false
+				},
+				"typeParameters": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": true,
+					"espree": false
+				}
+			},
+			"tsKeys": [
+				"key",
+				"typeParameters",
+				"params",
+				"returnType"
+			],
+			"espreeKeys": null,
+			"espree": false
+		},
+		"TSModuleBlock": {
+			"props": {
+				"body": {
+					"kinds": [
+						"nodes"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": false
+				}
+			},
+			"tsKeys": [
+				"body"
+			],
+			"espreeKeys": null,
+			"espree": false
+		},
+		"TSModuleDeclaration": {
+			"props": {
+				"body": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": true,
+					"espree": false
+				},
+				"declare": {
+					"kinds": [
+						"boolean"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": false
+				},
+				"global": {
+					"kinds": [
+						"boolean"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": false
+				},
+				"id": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": false
+				},
+				"kind": {
+					"kinds": [
+						"string"
+					],
+					"literals": [
+						"global",
+						"module",
+						"namespace"
+					],
+					"nullable": false,
+					"undefinable": false,
+					"espree": false
+				}
+			},
+			"tsKeys": [
+				"id",
+				"body"
+			],
+			"espreeKeys": null,
+			"espree": false
+		},
+		"TSNamedTupleMember": {
+			"props": {
+				"elementType": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": false
+				},
+				"label": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": false
+				},
+				"optional": {
+					"kinds": [
+						"boolean"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": false
+				}
+			},
+			"tsKeys": [
+				"label",
+				"elementType"
+			],
+			"espreeKeys": null,
+			"espree": false
+		},
+		"TSNamespaceExportDeclaration": {
+			"props": {
+				"id": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": false
+				}
+			},
+			"tsKeys": [
+				"id"
+			],
+			"espreeKeys": null,
+			"espree": false
+		},
+		"TSNeverKeyword": {
+			"props": {},
+			"tsKeys": [],
+			"espreeKeys": null,
+			"espree": false
+		},
+		"TSNonNullExpression": {
+			"props": {
+				"expression": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": false
+				}
+			},
+			"tsKeys": [
+				"expression"
+			],
+			"espreeKeys": null,
+			"espree": false
+		},
+		"TSNullKeyword": {
+			"props": {},
+			"tsKeys": [],
+			"espreeKeys": null,
+			"espree": false
+		},
+		"TSNumberKeyword": {
+			"props": {},
+			"tsKeys": [],
+			"espreeKeys": null,
+			"espree": false
+		},
+		"TSObjectKeyword": {
+			"props": {},
+			"tsKeys": [],
+			"espreeKeys": null,
+			"espree": false
+		},
+		"TSOptionalType": {
+			"props": {
+				"typeAnnotation": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": false
+				}
+			},
+			"tsKeys": [
+				"typeAnnotation"
+			],
+			"espreeKeys": null,
+			"espree": false
+		},
+		"TSParameterProperty": {
+			"props": {
+				"accessibility": {
+					"kinds": [
+						"string"
+					],
+					"literals": [
+						"private",
+						"protected",
+						"public"
+					],
+					"nullable": false,
+					"undefinable": true,
+					"espree": false
+				},
+				"decorators": {
+					"kinds": [
+						"nodes"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": false
+				},
+				"override": {
+					"kinds": [
+						"boolean"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": false
+				},
+				"parameter": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": false
+				},
+				"readonly": {
+					"kinds": [
+						"boolean"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": false
+				},
+				"static": {
+					"kinds": [
+						"boolean"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": false
+				}
+			},
+			"tsKeys": [
+				"decorators",
+				"parameter"
+			],
+			"espreeKeys": null,
+			"espree": false
+		},
+		"TSPrivateKeyword": {
+			"props": {},
+			"tsKeys": [],
+			"espreeKeys": null,
+			"espree": false
+		},
+		"TSPropertySignature": {
+			"props": {
+				"accessibility": {
+					"kinds": [
+						"string"
+					],
+					"literals": [
+						"private",
+						"protected",
+						"public"
+					],
+					"nullable": false,
+					"undefinable": true,
+					"espree": false
+				},
+				"computed": {
+					"kinds": [
+						"boolean"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": false
+				},
+				"key": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": false
+				},
+				"optional": {
+					"kinds": [
+						"boolean"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": false
+				},
+				"readonly": {
+					"kinds": [
+						"boolean"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": false
+				},
+				"static": {
+					"kinds": [
+						"boolean"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": false
+				},
+				"typeAnnotation": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": true,
+					"espree": false
+				}
+			},
+			"tsKeys": [
+				"key",
+				"typeAnnotation"
+			],
+			"espreeKeys": null,
+			"espree": false
+		},
+		"TSProtectedKeyword": {
+			"props": {},
+			"tsKeys": [],
+			"espreeKeys": null,
+			"espree": false
+		},
+		"TSPublicKeyword": {
+			"props": {},
+			"tsKeys": [],
+			"espreeKeys": null,
+			"espree": false
+		},
+		"TSQualifiedName": {
+			"props": {
+				"left": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": false
+				},
+				"right": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": false
+				}
+			},
+			"tsKeys": [
+				"left",
+				"right"
+			],
+			"espreeKeys": null,
+			"espree": false
+		},
+		"TSReadonlyKeyword": {
+			"props": {},
+			"tsKeys": [],
+			"espreeKeys": null,
+			"espree": false
+		},
+		"TSRestType": {
+			"props": {
+				"typeAnnotation": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": false
+				}
+			},
+			"tsKeys": [
+				"typeAnnotation"
+			],
+			"espreeKeys": null,
+			"espree": false
+		},
+		"TSSatisfiesExpression": {
+			"props": {
+				"expression": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": false
+				},
+				"typeAnnotation": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": false
+				}
+			},
+			"tsKeys": [
+				"expression",
+				"typeAnnotation"
+			],
+			"espreeKeys": null,
+			"espree": false
+		},
+		"TSStaticKeyword": {
+			"props": {},
+			"tsKeys": [],
+			"espreeKeys": null,
+			"espree": false
+		},
+		"TSStringKeyword": {
+			"props": {},
+			"tsKeys": [],
+			"espreeKeys": null,
+			"espree": false
+		},
+		"TSSymbolKeyword": {
+			"props": {},
+			"tsKeys": [],
+			"espreeKeys": null,
+			"espree": false
+		},
+		"TSTemplateLiteralType": {
+			"props": {
+				"quasis": {
+					"kinds": [
+						"nodes"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": false
+				},
+				"types": {
+					"kinds": [
+						"nodes"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": false
+				}
+			},
+			"tsKeys": [
+				"quasis",
+				"types"
+			],
+			"espreeKeys": null,
+			"espree": false
+		},
+		"TSThisType": {
+			"props": {},
+			"tsKeys": [],
+			"espreeKeys": null,
+			"espree": false
+		},
+		"TSTupleType": {
+			"props": {
+				"elementTypes": {
+					"kinds": [
+						"nodes"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": false
+				}
+			},
+			"tsKeys": [
+				"elementTypes"
+			],
+			"espreeKeys": null,
+			"espree": false
+		},
+		"TSTypeAliasDeclaration": {
+			"props": {
+				"declare": {
+					"kinds": [
+						"boolean"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": false
+				},
+				"id": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": false
+				},
+				"typeAnnotation": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": false
+				},
+				"typeParameters": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": true,
+					"espree": false
+				}
+			},
+			"tsKeys": [
+				"id",
+				"typeParameters",
+				"typeAnnotation"
+			],
+			"espreeKeys": null,
+			"espree": false
+		},
+		"TSTypeAnnotation": {
+			"props": {
+				"typeAnnotation": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": false
+				}
+			},
+			"tsKeys": [
+				"typeAnnotation"
+			],
+			"espreeKeys": null,
+			"espree": false
+		},
+		"TSTypeAssertion": {
+			"props": {
+				"expression": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": false
+				},
+				"typeAnnotation": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": false
+				}
+			},
+			"tsKeys": [
+				"typeAnnotation",
+				"expression"
+			],
+			"espreeKeys": null,
+			"espree": false
+		},
+		"TSTypeLiteral": {
+			"props": {
+				"members": {
+					"kinds": [
+						"nodes"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": false
+				}
+			},
+			"tsKeys": [
+				"members"
+			],
+			"espreeKeys": null,
+			"espree": false
+		},
+		"TSTypeOperator": {
+			"props": {
+				"operator": {
+					"kinds": [
+						"string"
+					],
+					"literals": [
+						"keyof",
+						"readonly",
+						"unique"
+					],
+					"nullable": false,
+					"undefinable": false,
+					"espree": false
+				},
+				"typeAnnotation": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": true,
+					"espree": false
+				}
+			},
+			"tsKeys": [
+				"typeAnnotation"
+			],
+			"espreeKeys": null,
+			"espree": false
+		},
+		"TSTypeParameter": {
+			"props": {
+				"const": {
+					"kinds": [
+						"boolean"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": false
+				},
+				"constraint": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": true,
+					"espree": false
+				},
+				"default": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": true,
+					"espree": false
+				},
+				"in": {
+					"kinds": [
+						"boolean"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": false
+				},
+				"name": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": false
+				},
+				"out": {
+					"kinds": [
+						"boolean"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": false
+				}
+			},
+			"tsKeys": [
+				"name",
+				"constraint",
+				"default"
+			],
+			"espreeKeys": null,
+			"espree": false
+		},
+		"TSTypeParameterDeclaration": {
+			"props": {
+				"params": {
+					"kinds": [
+						"nodes"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": false
+				}
+			},
+			"tsKeys": [
+				"params"
+			],
+			"espreeKeys": null,
+			"espree": false
+		},
+		"TSTypeParameterInstantiation": {
+			"props": {
+				"params": {
+					"kinds": [
+						"nodes"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": false
+				}
+			},
+			"tsKeys": [
+				"params"
+			],
+			"espreeKeys": null,
+			"espree": false
+		},
+		"TSTypePredicate": {
+			"props": {
+				"asserts": {
+					"kinds": [
+						"boolean"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": false
+				},
+				"parameterName": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": false
+				},
+				"typeAnnotation": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": true,
+					"undefinable": false,
+					"espree": false
+				}
+			},
+			"tsKeys": [
+				"parameterName",
+				"typeAnnotation"
+			],
+			"espreeKeys": null,
+			"espree": false
+		},
+		"TSTypeQuery": {
+			"props": {
+				"exprName": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": false
+				},
+				"typeArguments": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": true,
+					"espree": false
+				}
+			},
+			"tsKeys": [
+				"exprName",
+				"typeArguments"
+			],
+			"espreeKeys": null,
+			"espree": false
+		},
+		"TSTypeReference": {
+			"props": {
+				"typeArguments": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": true,
+					"espree": false
+				},
+				"typeName": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": false
+				}
+			},
+			"tsKeys": [
+				"typeName",
+				"typeArguments"
+			],
+			"espreeKeys": null,
+			"espree": false
+		},
+		"TSUndefinedKeyword": {
+			"props": {},
+			"tsKeys": [],
+			"espreeKeys": null,
+			"espree": false
+		},
+		"TSUnionType": {
+			"props": {
+				"types": {
+					"kinds": [
+						"nodes"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": false
+				}
+			},
+			"tsKeys": [
+				"types"
+			],
+			"espreeKeys": null,
+			"espree": false
+		},
+		"TSUnknownKeyword": {
+			"props": {},
+			"tsKeys": [],
+			"espreeKeys": null,
+			"espree": false
+		},
+		"TSVoidKeyword": {
+			"props": {},
+			"tsKeys": [],
+			"espreeKeys": null,
+			"espree": false
+		},
+		"TaggedTemplateExpression": {
+			"props": {
+				"quasi": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": true
+				},
+				"tag": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": true
+				},
+				"typeArguments": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": true,
+					"espree": false
+				}
+			},
+			"tsKeys": [
+				"tag",
+				"typeArguments",
+				"quasi"
+			],
+			"espreeKeys": [
+				"tag",
+				"quasi"
+			],
+			"espree": true
+		},
+		"TemplateElement": {
+			"props": {
+				"tail": {
+					"kinds": [
+						"boolean"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": true
+				},
+				"value": {
+					"kinds": [
+						"object"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": true
+				}
+			},
+			"tsKeys": [],
+			"espreeKeys": [],
+			"espree": true
+		},
+		"TemplateLiteral": {
+			"props": {
+				"expressions": {
+					"kinds": [
+						"nodes"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": true
+				},
+				"quasis": {
+					"kinds": [
+						"nodes"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": true
+				}
+			},
+			"tsKeys": [
+				"quasis",
+				"expressions"
+			],
+			"espreeKeys": [
+				"quasis",
+				"expressions"
+			],
+			"espree": true
+		},
+		"ThisExpression": {
+			"props": {},
+			"tsKeys": [],
+			"espreeKeys": [],
+			"espree": true
+		},
+		"ThrowStatement": {
+			"props": {
+				"argument": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": true
+				}
+			},
+			"tsKeys": [
+				"argument"
+			],
+			"espreeKeys": [
+				"argument"
+			],
+			"espree": true
+		},
+		"TryStatement": {
+			"props": {
+				"block": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": true
+				},
+				"finalizer": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": true,
+					"undefinable": false,
+					"espree": true
+				},
+				"handler": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": true,
+					"undefinable": false,
+					"espree": true
+				}
+			},
+			"tsKeys": [
+				"block",
+				"handler",
+				"finalizer"
+			],
+			"espreeKeys": [
+				"block",
+				"handler",
+				"finalizer"
+			],
+			"espree": true
+		},
+		"UnaryExpression": {
+			"props": {
+				"argument": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": true
+				},
+				"operator": {
+					"kinds": [
+						"other:T",
+						"string"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": true
+				},
+				"prefix": {
+					"kinds": [
+						"boolean"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": true
+				}
+			},
+			"tsKeys": [
+				"argument"
+			],
+			"espreeKeys": [
+				"argument"
+			],
+			"espree": true
+		},
+		"UpdateExpression": {
+			"props": {
+				"argument": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": true
+				},
+				"operator": {
+					"kinds": [
+						"string"
+					],
+					"literals": [
+						"++",
+						"--"
+					],
+					"nullable": false,
+					"undefinable": false,
+					"espree": true
+				},
+				"prefix": {
+					"kinds": [
+						"boolean"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": true
+				}
+			},
+			"tsKeys": [
+				"argument"
+			],
+			"espreeKeys": [
+				"argument"
+			],
+			"espree": true
+		},
+		"VariableDeclaration": {
+			"props": {
+				"declarations": {
+					"kinds": [
+						"nodes",
+						"object"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": true,
+					"espree": true
+				},
+				"declare": {
+					"kinds": [
+						"boolean"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": false
+				},
+				"kind": {
+					"kinds": [
+						"string"
+					],
+					"literals": [
+						"await using",
+						"const",
+						"let",
+						"using",
+						"var"
+					],
+					"nullable": false,
+					"undefinable": false,
+					"espree": true
+				}
+			},
+			"tsKeys": [
+				"declarations"
+			],
+			"espreeKeys": [
+				"declarations"
+			],
+			"espree": true
+		},
+		"VariableDeclarator": {
+			"props": {
+				"definite": {
+					"kinds": [
+						"boolean"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": false
+				},
+				"id": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": true
+				},
+				"init": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": true,
+					"undefinable": false,
+					"espree": true
+				}
+			},
+			"tsKeys": [
+				"id",
+				"init"
+			],
+			"espreeKeys": [
+				"id",
+				"init"
+			],
+			"espree": true
+		},
+		"WhileStatement": {
+			"props": {
+				"body": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": true
+				},
+				"test": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": true
+				}
+			},
+			"tsKeys": [
+				"test",
+				"body"
+			],
+			"espreeKeys": [
+				"test",
+				"body"
+			],
+			"espree": true
+		},
+		"WithStatement": {
+			"props": {
+				"body": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": true
+				},
+				"object": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": true
+				}
+			},
+			"tsKeys": [
+				"object",
+				"body"
+			],
+			"espreeKeys": [
+				"object",
+				"body"
+			],
+			"espree": true
+		},
+		"YieldExpression": {
+			"props": {
+				"argument": {
+					"kinds": [
+						"node"
+					],
+					"literals": [],
+					"nullable": true,
+					"undefinable": false,
+					"espree": true
+				},
+				"delegate": {
+					"kinds": [
+						"boolean"
+					],
+					"literals": [],
+					"nullable": false,
+					"undefinable": false,
+					"espree": true
+				}
+			},
+			"tsKeys": [
+				"argument"
+			],
+			"espreeKeys": [
+				"argument"
+			],
+			"espree": true
+		}
+	}
+}
