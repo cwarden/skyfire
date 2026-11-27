@@ -1,0 +1,1 @@
+{"parser":"typescript-estree","error":{"message":"Private identifiers are only allowed on the left-hand-side of an 'in' expression.","line":4,"column":13,"index":39}}

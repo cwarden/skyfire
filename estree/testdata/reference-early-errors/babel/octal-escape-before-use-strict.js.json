@@ -1,0 +1,1 @@
+{"parser":"babel","error":{"message":"The only valid numeric escape in strict mode is '\\0'. (2:3)","line":2,"column":3,"index":18}}

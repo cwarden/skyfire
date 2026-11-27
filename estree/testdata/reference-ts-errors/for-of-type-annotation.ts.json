@@ -1,0 +1,1 @@
+{"parser":"typescript-estree","error":{"message":"The variable declaration of a 'for...of' statement cannot have a type annotation.","line":1,"column":9,"index":9}}

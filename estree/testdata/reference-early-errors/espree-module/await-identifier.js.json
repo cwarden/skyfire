@@ -1,0 +1,1 @@
+{"parser":"espree","error":{"message":"Cannot use keyword 'await' outside an async function","line":2,"column":6,"index":20}}

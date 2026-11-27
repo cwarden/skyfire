@@ -1,0 +1,1 @@
+{"parser":"typescript-estree","error":{"message":"The variable declaration of a 'for...in' statement cannot have an initializer.","line":1,"column":9,"index":9}}

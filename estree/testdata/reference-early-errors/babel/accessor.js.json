@@ -1,0 +1,1 @@
+{"parser":"babel","error":{"message":"This experimental syntax requires enabling the parser plugin: \"decoratorAutoAccessors\". (1:19)","line":1,"column":19,"index":19}}

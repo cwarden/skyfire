@@ -214,7 +214,9 @@ function errorInfo(err) {
 		message: err.message,
 		line: err.lineNumber !== undefined ? err.lineNumber : err.location ? err.location.start.line : null,
 		column: err.column !== undefined ? err.column : err.location ? err.location.start.column : null,
-		index: err.index !== undefined ? err.index : err.location ? err.location.start.offset : null,
+		// espree sets index, typescript-estree location.start.offset and
+		// Babel pos, each a UTF-16 offset
+		index: err.index !== undefined ? err.index : err.location ? err.location.start.offset : err.pos !== undefined ? err.pos : null,
 	};
 }
 

@@ -1,0 +1,1 @@
+{"parser":"espree","error":{"message":"Private field '#x' must be declared in an enclosing class","line":3,"column":15,"index":31}}

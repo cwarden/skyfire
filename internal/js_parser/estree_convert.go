@@ -39,6 +39,9 @@ type estConv struct {
 	// UTF-16 start offsets of identifiers that typescript-estree reports as
 	// JSXIdentifier tokens
 	jsxIdentStarts map[int]bool
+	// Starts of the names in JSX namespaced names, which typescript-estree
+	// makes Identifier tokens
+	jsxNamespaceStarts map[int]bool
 }
 
 func (p *parser) newESTreeConverter() *estConv {
@@ -97,6 +100,40 @@ func (est *estreeState) initPositions(src string) {
 			}
 		}
 	}
+}
+
+// dropEscapedLineSeparators removes the line starts that follow a U+2028 or
+// U+2029 escaped with a backslash in a string or template literal. Babel
+// does not count those as line breaks in its locations.
+func (est *estreeState) dropEscapedLineSeparators(src string, tokens []js_lexer.TokenRecord) {
+	drop := map[int32]bool{}
+	for _, t := range tokens {
+		switch t.Kind {
+		case js_lexer.TStringLiteral, js_lexer.TNoSubstitutionTemplateLiteral,
+			js_lexer.TTemplateHead, js_lexer.TTemplateMiddle, js_lexer.TTemplateTail:
+		default:
+			continue
+		}
+		for i := t.Start; i+3 < t.End; i++ {
+			if src[i] != '\\' {
+				continue
+			}
+			if src[i+1] == 0xE2 && src[i+2] == 0x80 && (src[i+3] == 0xA8 || src[i+3] == 0xA9) {
+				drop[i+4] = true
+			}
+			i++
+		}
+	}
+	if len(drop) == 0 {
+		return
+	}
+	kept := est.lineStarts[:0]
+	for _, start := range est.lineStarts {
+		if !drop[start] {
+			kept = append(kept, start)
+		}
+	}
+	est.lineStarts = kept
 }
 
 func (est *estreeState) offset16(b int32) int {
@@ -386,6 +423,16 @@ func (c *estConv) identifier(pos int32) *ast.Identifier {
 
 // identifierRange makes an Identifier with the given name and range, for
 // the parts of a MetaProperty.
+// metaPropertyName returns the property name of a meta property that ends
+// at end. It is the expected name, except in the typescript-estree flavor,
+// which accepts any name.
+func (c *estConv) metaPropertyName(end int32, expected string) *ast.Identifier {
+	if t, ok := c.tokenBefore(end); ok && t.End == end && c.ts {
+		return c.identifierRange(c.text(t.Start, t.End), t.Start, t.End)
+	}
+	return c.identifierRange(expected, end-int32(len(expected)), end)
+}
+
 func (c *estConv) identifierRange(name string, start int32, end int32) *ast.Identifier {
 	n := &ast.Identifier{Name: name}
 	c.set(n, start, end)
@@ -809,8 +856,21 @@ func (c *estConv) importSource(index uint32) (ast.Node, []ast.Node) {
 	return source, attributes
 }
 
+// importPhase returns the phase property of an import declaration or
+// expression: "defer", "source" or "" (written as null).
+func importPhase(phase iast.ImportPhase) string {
+	switch phase {
+	case iast.DeferPhase:
+		return "defer"
+	case iast.SourcePhase:
+		return "source"
+	}
+	return ""
+}
+
 func (c *estConv) importDecl(s js_ast.Stmt, d *js_ast.SImport) ast.Node {
 	n := &ast.ImportDeclaration{Specifiers: []ast.Node{}, ImportKind: c.stmtKind(s)}
+	n.Phase = importPhase(c.p.importRecords[d.ImportRecordIndex].Phase)
 	if d.DefaultName != nil {
 		local := c.identifier(d.DefaultName.Loc.Start)
 		spec := &ast.ImportDefaultSpecifier{Local: local}
@@ -1036,7 +1096,7 @@ func (c *estConv) exprIn(e js_ast.Expr, inChain bool) ast.Node {
 		return c.setR(n, r)
 
 	case *js_ast.EImportCall:
-		n := &ast.ImportExpression{Source: c.expr(d.Expr)}
+		n := &ast.ImportExpression{Source: c.expr(d.Expr), Phase: importPhase(d.Phase)}
 		if d.OptionsOrNil.Data != nil {
 			n.Options = c.expr(d.OptionsOrNil)
 		}
@@ -1044,19 +1104,17 @@ func (c *estConv) exprIn(e js_ast.Expr, inChain bool) ast.Node {
 
 	case *js_ast.EImportString:
 		record := &c.p.importRecords[d.ImportRecordIndex]
-		n := &ast.ImportExpression{Source: c.stringLiteral(record.Range.Loc.Start, record.Range.End(), record.Path.Text)}
+		n := &ast.ImportExpression{Source: c.stringLiteral(record.Range.Loc.Start, record.Range.End(), record.Path.Text), Phase: importPhase(record.Phase)}
 		return c.setR(n, r)
 
 	case *js_ast.ENewTarget:
 		meta := c.identifierRange("new", r.start, r.start+3)
-		propStart := r.end - int32(len("target"))
-		n := &ast.MetaProperty{Meta: meta, Property: c.identifierRange("target", propStart, r.end)}
+		n := &ast.MetaProperty{Meta: meta, Property: c.metaPropertyName(r.end, "target")}
 		return c.setR(n, r)
 
 	case *js_ast.EImportMeta:
 		meta := c.identifierRange("import", r.start, r.start+6)
-		propStart := r.end - int32(len("meta"))
-		n := &ast.MetaProperty{Meta: meta, Property: c.identifierRange("meta", propStart, r.end)}
+		n := &ast.MetaProperty{Meta: meta, Property: c.metaPropertyName(r.end, "meta")}
 		return c.setR(n, r)
 
 	case *js_ast.EAwait:
@@ -1064,6 +1122,9 @@ func (c *estConv) exprIn(e js_ast.Expr, inChain bool) ast.Node {
 		return c.setR(n, r)
 
 	case *js_ast.EYield:
+		if d.ValueOrNil.Data == nil && !d.IsStar && c.est.yieldIdentifiers[r.start] {
+			return c.setR(&ast.Identifier{Name: "yield"}, r)
+		}
 		n := &ast.YieldExpression{Delegate: d.IsStar}
 		if d.ValueOrNil.Data != nil {
 			n.Argument = c.expr(d.ValueOrNil)
@@ -1188,6 +1249,15 @@ func (c *estConv) assignTarget(e js_ast.Expr, isPlainAssign bool) ast.Node {
 
 // pattern converts an expression that is used as a destructuring target.
 func (c *estConv) pattern(e js_ast.Expr) ast.Node {
+	if c.ts && c.isParenthesized(e) {
+		switch e.Data.(type) {
+		case *js_ast.EArray, *js_ast.EObject:
+			// typescript-estree keeps a parenthesized array or object literal
+			// in a pattern as an expression; TypeScript reports it in its
+			// checker
+			return c.expr(e)
+		}
+	}
 	r := c.exprRange(e)
 	switch d := e.Data.(type) {
 	case *js_ast.EMissing:
@@ -1330,12 +1400,19 @@ func (c *estConv) template(e js_ast.Expr, d *js_ast.ETemplate, headStart int32, 
 		}
 		text = strings.ReplaceAll(strings.ReplaceAll(text, "\r\n", "\n"), "\r", "\n")
 		q := &ast.TemplateElement{Tail: isTail, Value: ast.TemplateValue{Raw: text}}
-		if !tagged || cooked != nil {
-			// A tagged template with an invalid escape sequence has no
-			// cooked value
+		if !tagged || (cooked != nil && findLegacyOctalEscape(text) < 0 && !hasOutOfRangeCodePointEscape(text)) {
 			s := c.utf16String(cooked)
 			q.Value.Cooked = &s
+		} else if c.ts && !hasMalformedHexOrUnicodeEscape(text) {
+			// typescript-estree gives a tagged template with a legacy octal
+			// escape or an empty, unterminated or out of range "\u{...}" escape
+			// the raw text as its cooked value, and a malformed "\x" or "\u"
+			// escape no cooked value
+			s := text
+			q.Value.Cooked = &s
 		}
+		// Otherwise a tagged template with an invalid escape sequence,
+		// including a legacy octal escape sequence, has no cooked value
 		c.set(q, start, end)
 		n.Quasis = append(n.Quasis, q)
 	}
@@ -1434,7 +1511,7 @@ func (c *estConv) binding(b js_ast.Binding) ast.Node {
 func (c *estConv) params(args []js_ast.Arg, hasRest bool) []ast.Node {
 	out := make([]ast.Node, 0, len(args))
 	for i, arg := range args {
-		out = append(out, c.param(arg, hasRest && i == len(args)-1))
+		out = append(out, c.param(arg, (hasRest && i == len(args)-1) || c.est.restParams[arg.Binding.Data]))
 	}
 	return out
 }
@@ -1453,9 +1530,24 @@ func (c *estConv) param(arg js_ast.Arg, isRest bool) ast.Node {
 			start = t.Start
 		}
 		rest := &ast.RestElement{Argument: value}
+		if id, ok := value.(*ast.Identifier); ok && id.Optional {
+			// typescript-estree puts the "?" of "...a?" on the rest element
+			if idEnd := c.est.byteEnd(id); idEnd > end {
+				end = idEnd
+			}
+			id.Optional = false
+			idStart := c.est.byteStart(id)
+			c.set(id, idStart, idStart+int32(len(id.Name)))
+			rest.Optional = true
+		}
 		c.moveTypeAnnotationToRest(rest, value)
 		if rest.TypeAnnotation != nil {
 			end = c.est.byteEnd(rest.TypeAnnotation)
+		}
+		if arg.DefaultOrNil.Data != nil {
+			// typescript-estree leaves out the initializer of a rest
+			// parameter but its range covers it
+			end = c.outerRange(arg.DefaultOrNil).end
 		}
 		n = c.set(rest, start, end)
 	} else if arg.DefaultOrNil.Data != nil {
@@ -1478,8 +1570,15 @@ func (c *estConv) function(fn *js_ast.Fn, isDecl bool) ast.Node {
 	}
 	params := c.params(fn.Args, fn.HasRestArg)
 	info := c.est.fns[fn.OpenParenLoc]
-	if info != nil && info.thisParam != nil {
-		params = append([]ast.Node{info.thisParam}, params...)
+	if info != nil {
+		for i, tp := range info.thisParams {
+			// Each earlier "this" parameter is already in the list
+			at := tp.index + i
+			if at > len(params) {
+				at = len(params)
+			}
+			params = append(params[:at], append([]ast.Node{tp.node}, params[at:]...)...)
+		}
 	}
 	var typeParams, returnType ast.Node
 	if info != nil {
@@ -1623,7 +1722,12 @@ func (c *estConv) classMember(prop js_ast.Property) ast.Node {
 	switch prop.Kind {
 	case js_ast.PropertyClassStaticBlock:
 		n := &ast.StaticBlock{Body: c.stmts(prop.ClassStaticBlock.Block.Stmts)}
-		return c.set(n, prop.Loc.Start, prop.ClassStaticBlock.Block.CloseBraceLoc.Start+1)
+		if c.ts && info != nil && info.start >= 0 {
+			// typescript-estree starts a static block at its decorators,
+			// which it accepts and leaves out of the tree
+			start = info.start
+		}
+		return c.set(n, start, prop.ClassStaticBlock.Block.CloseBraceLoc.Start+1)
 
 	case js_ast.PropertyMethod, js_ast.PropertyGetter, js_ast.PropertySetter:
 		kind := "method"
@@ -1635,6 +1739,11 @@ func (c *estConv) classMember(prop js_ast.Property) ast.Node {
 		default:
 			if str, ok := prop.Key.Data.(*js_ast.EString); ok && !computed && !isStatic && helpers.UTF16EqualsString(str.Value, "constructor") {
 				kind = "constructor"
+				if fn, ok := prop.ValueOrNil.Data.(*js_ast.EFunction); ok && fn.Fn.IsGenerator {
+					// A generator named "constructor", which typescript-estree
+					// accepts, is a method
+					kind = "method"
+				}
 			}
 		}
 		key := c.propertyKey(prop.Key, computed)
@@ -1649,6 +1758,11 @@ func (c *estConv) classMember(prop js_ast.Property) ast.Node {
 		}
 		n := &ast.MethodDefinition{Key: key, Value: value, Kind: kind, Computed: computed, Static: isStatic, Decorators: decorators}
 		c.applyPropTS(info, &n.Accessibility, &n.Optional, &n.Override, nil, nil, nil)
+		if kind == "constructor" {
+			// typescript-estree does not read modifiers other than
+			// accessibility from a constructor
+			n.Override = false
+		}
 		return c.set(n, start, end)
 
 	case js_ast.PropertyAutoAccessor:
@@ -1723,4 +1837,67 @@ func (est *estreeState) fromOffset16(u int) int32 {
 	}
 	i := sort.Search(len(est.utf16), func(i int) bool { return int(est.utf16[i]) >= u })
 	return int32(i)
+}
+
+// hasOutOfRangeCodePointEscape reports whether text has a "\\u{...}" escape
+// above U+10FFFF, which is an invalid escape sequence.
+func hasOutOfRangeCodePointEscape(text string) bool {
+	for i := 0; i+2 < len(text); i++ {
+		if text[i] != '\\' {
+			continue
+		}
+		if text[i+1] != 'u' || text[i+2] != '{' {
+			i++
+			continue
+		}
+		value := 0
+		j := i + 3
+		for ; j < len(text) && text[j] != '}'; j++ {
+			d := strings.IndexByte("0123456789abcdefABCDEF", text[j])
+			if d < 0 {
+				break
+			}
+			if d >= 16 {
+				d -= 6
+			}
+			if value <= 0x10FFFF {
+				value = value*16 + d
+			}
+		}
+		if value > 0x10FFFF {
+			return true
+		}
+	}
+	return false
+}
+
+// hasMalformedHexOrUnicodeEscape reports whether text has a "\\x" escape
+// without two hex digits or a "\\u" escape that is neither four hex digits
+// nor a braced escape.
+func hasMalformedHexOrUnicodeEscape(text string) bool {
+	isHex := func(b byte) bool {
+		return b >= '0' && b <= '9' || b >= 'a' && b <= 'f' || b >= 'A' && b <= 'F'
+	}
+	for i := 0; i+1 < len(text); i++ {
+		if text[i] != '\\' {
+			continue
+		}
+		switch text[i+1] {
+		case 'x':
+			if i+3 >= len(text)+0 || !isHex(text[i+2]) || !isHex(text[i+3]) {
+				return true
+			}
+		case 'u':
+			if i+2 < len(text) && text[i+2] == '{' {
+				break
+			}
+			for j := i + 2; j < i+6; j++ {
+				if j >= len(text) || !isHex(text[j]) {
+					return true
+				}
+			}
+		}
+		i++
+	}
+	return false
 }

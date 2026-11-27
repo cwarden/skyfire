@@ -127,6 +127,8 @@ func (p *parser) estEnum(loc logger.Loc, opts parseStmtOpts, nameLoc logger.Loc,
 		var id ast.Node
 		if t, ok := c.tokenAt(v.Loc.Start); ok && t.Kind == js_lexer.TStringLiteral {
 			id = c.stringLiteral(t.Start, t.End, helpers.UTF16ToString(v.Name))
+		} else if ok && t.Kind == js_lexer.TPrivateIdentifier {
+			id = c.set(&ast.PrivateIdentifier{Name: strings.TrimPrefix(helpers.UTF16ToString(v.Name), "#")}, t.Start, t.End)
 		} else {
 			id = c.identifier(v.Loc.Start)
 		}
@@ -306,4 +308,225 @@ func estIsBodilessMethod(prop js_ast.Property) bool {
 		return fn.Fn.Body.Loc.Start == 0 && fn.Fn.Body.Block.CloseBraceLoc.Start == 0
 	}
 	return false
+}
+
+type estModifier struct {
+	word  string
+	start int32
+}
+
+// estSoup records a statement whose modifiers TypeScript accepts and
+// esbuild does not, so that its ranges can be set the way typescript-estree
+// sets them: an export declaration starts at the first "export" and its
+// declaration at the modifier after that "export".
+type estSoup struct {
+	start     int32
+	declStart int32
+	// exportStart is the start of the export statement that follows the
+	// modifiers, as in "export export * from 'x'", or -1
+	exportStart int32
+}
+
+// estModifierRun scans the modifiers at the start of a statement without
+// consuming them. TypeScript reads "export", "declare", "abstract" and
+// "async" in any number and order before a declaration. stmtExport is set
+// when the run is followed by an "export" that starts an export statement
+// of its own, such as "export * from".
+func (p *parser) estModifierRun() (run []estModifier, stmtExport bool) {
+	old := p.lexer
+	defer func() { p.lexer = old }()
+	for {
+		start := p.lexer.Loc().Start
+		switch {
+		case p.lexer.Token == js_lexer.TExport:
+			p.lexer.Next()
+			if p.lexer.Token == js_lexer.TDefault {
+				// "default" is a modifier before a class or function declaration
+				defaultStart := p.lexer.Loc().Start
+				defaultLexer := p.lexer
+				p.lexer.Next()
+				isModifier := p.lexer.Token == js_lexer.TClass || p.lexer.Token == js_lexer.TFunction ||
+					p.lexer.IsContextualKeyword("abstract") || p.lexer.IsContextualKeyword("async")
+				p.lexer = defaultLexer
+				if !isModifier {
+					return run, true
+				}
+				run = append(run, estModifier{"export", start}, estModifier{"default", defaultStart})
+				p.lexer.Next()
+				continue
+			}
+			switch p.lexer.Token {
+			case js_lexer.TAsterisk, js_lexer.TOpenBrace, js_lexer.TEquals:
+				return run, true
+			}
+			if p.lexer.IsContextualKeyword("as") {
+				return run, true
+			}
+			if p.lexer.IsContextualKeyword("type") {
+				typeLexer := p.lexer
+				p.lexer.Next()
+				isStmt := p.lexer.Token == js_lexer.TOpenBrace || p.lexer.Token == js_lexer.TAsterisk
+				p.lexer = typeLexer
+				if isStmt {
+					return run, true
+				}
+			}
+			run = append(run, estModifier{"export", start})
+
+		case p.lexer.Token == js_lexer.TIdentifier && (p.lexer.Raw() == "declare" || p.lexer.Raw() == "abstract" || p.lexer.Raw() == "async"):
+			word := p.lexer.Raw()
+			p.lexer.Next()
+			if p.lexer.HasNewlineBefore {
+				return run, false
+			}
+			switch p.lexer.Token {
+			case js_lexer.TClass, js_lexer.TFunction, js_lexer.TConst, js_lexer.TVar, js_lexer.TEnum, js_lexer.TExport, js_lexer.TImport, js_lexer.TIdentifier:
+			default:
+				return run, false
+			}
+			run = append(run, estModifier{word, start})
+
+		default:
+			return run, false
+		}
+	}
+}
+
+// estModifierSoup parses a statement with a modifier list that esbuild does
+// not accept and TypeScript does: a repeated modifier, an "export" after
+// another modifier, or modifiers before an export statement. It reports
+// false, without consuming anything, for other statements and for modifier
+// lists it does not handle.
+func (p *parser) estModifierSoup(loc logger.Loc, opts parseStmtOpts) (js_ast.Stmt, bool) {
+	run, stmtExport := p.estModifierRun()
+	if len(run) == 0 {
+		return js_ast.Stmt{}, false
+	}
+	seen := make(map[string]bool)
+	isSoup := stmtExport
+	var anyDeclare, anyAbstract, anyAsync, anyDefault bool
+	for i, m := range run {
+		if seen[m.word] || (m.word == "export" && i > 0) {
+			isSoup = true
+		}
+		seen[m.word] = true
+		switch m.word {
+		case "declare":
+			anyDeclare = true
+		case "abstract":
+			anyAbstract = true
+		case "async":
+			anyAsync = true
+		case "default":
+			anyDefault = true
+		}
+	}
+	if !isSoup {
+		return js_ast.Stmt{}, false
+	}
+	firstExport := run[0].word == "export"
+	if stmtExport && (anyDeclare || anyAbstract || anyAsync || anyDefault) {
+		return js_ast.Stmt{}, false
+	}
+
+	// Check what follows the modifiers before consuming them
+	old := p.lexer
+	for range run {
+		p.lexer.Next()
+	}
+	next := p.lexer.Token
+	if (anyAbstract && next != js_lexer.TClass) || (anyAsync && next != js_lexer.TFunction) ||
+		(anyDefault && next != js_lexer.TClass && next != js_lexer.TFunction) {
+		p.lexer = old
+		return js_ast.Stmt{}, false
+	}
+
+	declStart := loc.Start
+	if firstExport {
+		if len(run) > 1 {
+			declStart = run[1].start
+		} else {
+			declStart = p.lexer.Loc().Start
+		}
+		if !opts.isModuleScope && !opts.isNamespaceScope {
+			opts.isModuleScope = true
+		}
+	}
+	soup := estSoup{start: loc.Start, declStart: declStart, exportStart: -1}
+	if stmtExport {
+		soup.exportStart = p.lexer.Loc().Start
+	}
+	p.est.soups = append(p.est.soups, soup)
+
+	if stmtExport {
+		// "export export * from 'x'" is the export statement that starts at
+		// the last "export", with the range of the whole statement
+		return p.parseStmt(opts), true
+	}
+
+	opts.isExport = firstExport || opts.isExport
+	// With "default" among the modifiers, typescript-estree makes a named
+	// export of a declaration without a name
+	opts.isNameOptional = opts.isNameOptional || anyDefault
+	if anyDeclare {
+		opts.isTypeScriptDeclare = true
+		opts.lexicalDecl = lexicalDeclAllowAll
+	}
+	var stmt js_ast.Stmt
+	switch next {
+	case js_lexer.TClass:
+		opts.isTSAbstractClass = anyAbstract
+		stmt = p.parseClassStmt(loc, opts)
+	case js_lexer.TFunction:
+		p.lexer.Next()
+		stmt = p.parseFnStmt(loc, opts, anyAsync, logger.Range{Loc: loc, Len: 5})
+	default:
+		stmt = p.parseStmt(opts)
+	}
+	if anyDeclare {
+		stmt = p.estDeclareStmt(loc, stmt, opts)
+	}
+	return stmt, true
+}
+
+// estFixSoupRanges sets the ranges of the statements that estModifierSoup
+// parsed the way typescript-estree sets them.
+func (p *parser) estFixSoupRanges(program *ast.Program) {
+	if len(p.est.soups) == 0 {
+		return
+	}
+	c := p.estc
+	ast.Walk(program, func(n ast.Node) bool {
+		var decl ast.Node
+		switch e := n.(type) {
+		case *ast.ExportNamedDeclaration:
+			decl = e.Declaration
+		case *ast.ExportDefaultDeclaration:
+			decl = e.Declaration
+		case *ast.ExportAllDeclaration:
+		default:
+			return true
+		}
+		start, end := p.est.byteStart(n), p.est.byteEnd(n)
+		for _, soup := range p.est.soups {
+			if soup.exportStart >= 0 {
+				// An export statement after modifiers starts at the first
+				// modifier and keeps its declaration's range
+				if start == soup.exportStart {
+					c.set(n, soup.start, end)
+					break
+				}
+				continue
+			}
+			if start != soup.start && start != soup.declStart {
+				continue
+			}
+			c.set(n, soup.start, end)
+			if decl != nil && soup.declStart != soup.start {
+				c.set(decl, soup.declStart, p.est.byteEnd(decl))
+			}
+			break
+		}
+		return true
+	}, nil)
 }

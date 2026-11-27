@@ -31,7 +31,38 @@ type nodeSpec struct {
 	TSKeys     []string            `json:"tsKeys"`
 	EspreeKeys []string            `json:"espreeKeys"`
 	Espree     bool                `json:"espree"`
+
+	// noVisitorKeys is set for node types that the visitor key packages
+	// do not list. TSKeys then only gives the order of EachChild.
+	noVisitorKeys bool
 }
+
+// Node types that typescript-estree produces and the AST specification does
+// not define: the JSDoc types that TypeScript's parser accepts in type
+// positions of .ts files, which typescript-estree copies from the
+// TypeScript node (deeplyCopy) with the node's "id" and "postfix"
+// properties. @typescript-eslint/visitor-keys has no keys for them, so
+// they are left out of TSESTreeVisitorKeys, and EachChild visits
+// typeAnnotation, as ESLint's fallback (eslint-visitor-keys getKeys) does.
+var extraNodes = func() map[string]nodeSpec {
+	id := propSpec{Kinds: []string{"number"}}
+	wrapper := nodeSpec{
+		Props: map[string]propSpec{
+			"id":             id,
+			"postfix":        {Kinds: []string{"boolean"}},
+			"typeAnnotation": {Kinds: []string{"node"}},
+		},
+		TSKeys:        []string{"typeAnnotation"},
+		noVisitorKeys: true,
+	}
+	leaf := nodeSpec{Props: map[string]propSpec{"id": id}, TSKeys: []string{}, noVisitorKeys: true}
+	return map[string]nodeSpec{
+		"TSJSDocNullableType":    wrapper,
+		"TSJSDocNonNullableType": wrapper,
+		"TSJSDocAllType":         leaf,
+		"TSJSDocUnknownType":     leaf,
+	}
+}()
 
 type spec struct {
 	Nodes map[string]nodeSpec `json:"nodes"`
@@ -83,6 +114,14 @@ var skippedProps = map[string]bool{
 	"Program.sourceType":                true,
 }
 
+// Properties that typescript-estree leaves out when they have no value,
+// although the specification declares them required. typescript-estree
+// leaves out TSImportType.source when the argument of "import(...)" is not
+// a string literal, which TypeScript's parser accepts.
+var extraUndefinable = map[string]bool{
+	"TSImportType.source": true,
+}
+
 // Properties that typescript-estree leaves out when they are false.
 var omitWhenFalse = map[string]bool{
 	"TSEnumMember.computed": true,
@@ -130,6 +169,9 @@ func main() {
 	if err := json.Unmarshal(data, &s); err != nil {
 		panic(err)
 	}
+	for name, n := range extraNodes {
+		s.Nodes[name] = n
+	}
 	if *out == "" {
 		*out = filepath.Join(dir, "..", "..", "ast", "nodes_gen.go")
 	}
@@ -154,6 +196,9 @@ func main() {
 	all := append([]string{"Program"}, names...)
 	sort.Strings(all)
 	for _, name := range all {
+		if s.Nodes[name].noVisitorKeys {
+			continue
+		}
 		fmt.Fprintf(&b, "\t%q: {", name)
 		for i, k := range s.Nodes[name].TSKeys {
 			if i > 0 {
@@ -216,7 +261,7 @@ func main() {
 					}
 				}
 			}
-			fmt.Fprintf(&b, "\t\t{name: %q, espree: %v, nullable: %v, undefinable: %v, anyType: %v, omitFalse: %v},\n", prop, espree, p.Nullable, p.Undefinable, goType(name, prop, p) == "any", omitWhenFalse[name+"."+prop])
+			fmt.Fprintf(&b, "\t\t{name: %q, espree: %v, nullable: %v, undefinable: %v, anyType: %v, omitFalse: %v},\n", prop, espree, p.Nullable, p.Undefinable || extraUndefinable[name+"."+prop], goType(name, prop, p) == "any", omitWhenFalse[name+"."+prop])
 		}
 		b.WriteString("\t},\n")
 	}

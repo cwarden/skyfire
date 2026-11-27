@@ -16,6 +16,7 @@ package estree
 
 import (
 	"fmt"
+	"unicode/utf8"
 
 	"github.com/octoberswimmer/skyfire/estree/ast"
 	"github.com/octoberswimmer/skyfire/internal/js_parser"
@@ -82,6 +83,12 @@ type Error struct {
 	Column int
 	// Offset is the byte offset of the error in the source.
 	Offset int
+	// Column16 and Offset16 are Column and Offset in UTF-16 code units, as
+	// JavaScript parsers count them. An offset inside the UTF-8 encoding of
+	// a character above U+FFFF counts as the second code unit of its
+	// surrogate pair, where espree and Babel report some errors.
+	Column16 int
+	Offset16 int
 }
 
 func (e *Error) Error() string {
@@ -134,7 +141,10 @@ func Parse(source string, opts Options) (*Program, error) {
 		if loc := msg.Data.Location; loc != nil {
 			e.Line = loc.Line
 			e.Column = loc.Column
-			e.Offset = lineOffset(source, loc.Line) + loc.Column
+			lineStart := lineOffset(source, loc.Line)
+			e.Offset = lineStart + loc.Column
+			e.Offset16 = utf16Offset(source, e.Offset)
+			e.Column16 = e.Offset16 - utf16Offset(source, lineStart)
 		}
 		return nil, e
 	}
@@ -142,6 +152,26 @@ func Parse(source string, opts Options) (*Program, error) {
 		return nil, &Error{Message: "parse failed"}
 	}
 	return program, nil
+}
+
+// utf16Offset returns the number of UTF-16 code units before the byte
+// offset. An offset inside a character above U+FFFF counts its first code
+// unit.
+func utf16Offset(source string, offset int) int {
+	units := 0
+	for i := 0; i < offset && i < len(source); {
+		r, size := utf8.DecodeRuneInString(source[i:])
+		if r >= 0x10000 {
+			if offset < i+size {
+				return units + 1
+			}
+			units += 2
+		} else {
+			units++
+		}
+		i += size
+	}
+	return units
 }
 
 func lineOffset(source string, line int) int {

@@ -55,6 +55,21 @@ type estreeState struct {
 	arrows    map[*js_ast.EArrow]*estFn
 	typeArgs  map[js_ast.E]ast.Node
 
+	// Statements with modifier lists that TypeScript accepts and esbuild
+	// does not
+	soups []estSoup
+
+	// script is set for the "script" and "commonjs" source types
+	script bool
+
+	// Rest parameters of the typescript-estree flavor, which may be followed
+	// by other parameters
+	restParams map[js_ast.B]bool
+
+	// Start offsets of "yield" in the parameters of an arrow function inside
+	// a generator. TypeScript parses such a "yield" as an identifier.
+	yieldIdentifiers map[int32]bool
+
 	// Type arguments parsed after an expression, waiting for the call,
 	// "new" call or tagged template that follows
 	pendingTypeArgs ast.Node
@@ -90,7 +105,7 @@ type estJSXAttr struct {
 type estFn struct {
 	typeParams ast.Node
 	returnType ast.Node
-	thisParam  ast.Node // "this: T" parameter
+	thisParams []estThisParam // "this: T" parameters
 	declare    bool
 	start      int32 // start of "async" or "function", -1 when unknown
 	end        int32 // end of a function without a body
@@ -102,6 +117,14 @@ type estClass struct {
 	implements         []ast.Node
 	abstract           bool
 	declare            bool
+}
+
+// estThisParam is a "this" parameter and the number of other parameters
+// before it. TypeScript accepts "this" in any position and reports a
+// position other than the first in its checker.
+type estThisParam struct {
+	index int
+	node  ast.Node
 }
 
 type estProp struct {

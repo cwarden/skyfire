@@ -1,0 +1,1 @@
+{"parser":"typescript-estree","error":{"message":"Method 'm' cannot have an implementation because it is marked abstract.","line":2,"column":10,"index":29}}

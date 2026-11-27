@@ -1,0 +1,1 @@
+{"parser":"typescript-estree","error":{"message":"Named imports are not allowed in a deferred import.","line":1,"column":7,"index":7}}

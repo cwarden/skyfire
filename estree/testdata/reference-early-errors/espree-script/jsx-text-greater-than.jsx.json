@@ -1,0 +1,1 @@
+{"parser":"espree","error":{"message":"Unexpected token `>`. Did you mean `&gt;` or `{\">\"}`?","line":1,"column":8,"index":7}}

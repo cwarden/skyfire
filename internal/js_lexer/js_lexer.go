@@ -278,6 +278,22 @@ type Lexer struct {
 	PreviousBackslashQuoteInJSX logger.Range
 	LegacyHTMLCommentRange      logger.Range
 
+	// Unicode17Identifiers accepts the identifier characters of Unicode 17,
+	// as acorn and @babel/parser do (see estree_identifiers.go)
+	Unicode17Identifiers bool
+
+	// TypeScriptWhitespace makes U+0085 and U+200B whitespace, as they are
+	// in TypeScript's scanner
+	TypeScriptWhitespace bool
+
+	// StrictJSXText makes "}" and ">" in JSX text errors, as they are in
+	// acorn-jsx (espree) and TypeScript
+	StrictJSXText bool
+
+	// NoHTMLComments makes "<!--" and "-->" ordinary tokens, as they are in
+	// ECMAScript modules and in TypeScript
+	NoHTMLComments bool
+
 	// LegacyHTMLComments holds the range of each HTML-like comment ("<!--" or
 	// "-->" to the end of the line), for the ESTree comment list
 	LegacyHTMLComments              []logger.Range
@@ -372,6 +388,24 @@ func NewLexer(log logger.Log, source logger.Source, ts config.TSOptions) Lexer {
 		ts:                ts,
 		json:              NotJSON,
 	}
+	lexer.step()
+	lexer.Next()
+	return lexer
+}
+
+// NewLexerWithSettings is NewLexer with a function that sets the lexer's
+// options before it reads the first token.
+func NewLexerWithSettings(log logger.Log, source logger.Source, ts config.TSOptions, settings func(*Lexer)) Lexer {
+	lexer := Lexer{
+		log:               log,
+		source:            source,
+		tracker:           logger.MakeLineColumnTracker(&source),
+		prevErrorLoc:      logger.Loc{Start: -1},
+		FnOrArrowStartLoc: logger.Loc{Start: -1},
+		ts:                ts,
+		json:              NotJSON,
+	}
+	settings(&lexer)
 	lexer.step()
 	lexer.Next()
 	return lexer
@@ -684,6 +718,22 @@ func (lexer *Lexer) ExpectGreaterThan(isInsideJSXElement bool) {
 	}
 }
 
+// SplitAsteriskEquals turns the current "*=" token into "*", which has
+// been consumed, followed by "=", which becomes the current token, as
+// TypeScript does for the JSDoc type "*" before an initializer. The token
+// list keeps only the "=", as typescript-estree's does.
+func (lexer *Lexer) SplitAsteriskEquals() {
+	lexer.PrevTokenEnd = lexer.start + 1
+	lexer.Token = TEquals
+	lexer.start++
+	lexer.maybeExpandEquals()
+	if lexer.RecordTokens && len(lexer.Tokens) > 0 {
+		last := lexer.Tokens[len(lexer.Tokens)-1]
+		lexer.Tokens = lexer.Tokens[:len(lexer.Tokens)-1]
+		lexer.recordToken(last.Mode)
+	}
+}
+
 func (lexer *Lexer) maybeExpandEquals() {
 	switch lexer.codePoint {
 	case '>':
@@ -845,7 +895,7 @@ func (lexer *Lexer) nextJSXElementChild() {
 					} else {
 						msg.Notes = []logger.MsgData{{Text: fmt.Sprintf("Did you mean to escape it as %q instead?", replacement)}}
 						msg.Data.Location.Suggestion = replacement
-						if !lexer.ts.Parse {
+						if !lexer.ts.Parse && !lexer.StrictJSXText {
 							// TypeScript treats this as an error but Babel doesn't treat this
 							// as an error yet, so allow this in JS for now. Babel version 8
 							// was supposed to be released in 2021 but was never released. If
@@ -1075,9 +1125,19 @@ func (lexer *Lexer) nextInsideJSXElement() {
 				continue
 			}
 
-			if js_ast.IsIdentifierStart(lexer.codePoint) {
+			// acorn-jsx and Babel read JSX names one UTF-16 code unit at a
+			// time, so a character above U+FFFF is not part of a name. Where
+			// one can start an identifier, they read its first code unit as
+			// a name and stop at its second code unit, which is the position
+			// of their error. The error is placed one byte into the
+			// character, which estree.Error reports as that code unit.
+			if lexer.Unicode17Identifiers && lexer.codePoint > 0xFFFF && lexer.isIdentifierStart(lexer.codePoint) {
+				lexer.addRangeError(logger.Range{Loc: logger.Loc{Start: int32(lexer.end) + 1}}, "Unexpected character")
+				panic(LexerPanic{})
+			}
+			if lexer.isIdentifierStart(lexer.codePoint) && !(lexer.Unicode17Identifiers && lexer.codePoint > 0xFFFF) {
 				lexer.step()
-				for js_ast.IsIdentifierContinue(lexer.codePoint) || lexer.codePoint == '-' {
+				for (lexer.isIdentifierContinue(lexer.codePoint) && !(lexer.Unicode17Identifiers && lexer.codePoint > 0xFFFF)) || lexer.codePoint == '-' {
 					lexer.step()
 				}
 
@@ -1139,11 +1199,11 @@ func (lexer *Lexer) next() {
 				if lexer.codePoint == '\\' {
 					lexer.Identifier, _ = lexer.scanIdentifierWithEscapes(privateIdentifier)
 				} else {
-					if !js_ast.IsIdentifierStart(lexer.codePoint) {
+					if !lexer.isIdentifierStart(lexer.codePoint) {
 						lexer.SyntaxError()
 					}
 					lexer.step()
-					for js_ast.IsIdentifierContinue(lexer.codePoint) {
+					for lexer.isIdentifierContinue(lexer.codePoint) {
 						lexer.step()
 					}
 					if lexer.codePoint == '\\' {
@@ -1325,7 +1385,7 @@ func (lexer *Lexer) next() {
 				lexer.step()
 
 				// Handle legacy HTML-style comments
-				if lexer.codePoint == '>' && lexer.HasNewlineBefore {
+				if lexer.codePoint == '>' && lexer.HasNewlineBefore && !lexer.NoHTMLComments {
 					lexer.step()
 					lexer.LegacyHTMLCommentRange = lexer.Range()
 					lexer.log.AddID(logger.MsgID_JS_HTMLCommentInJS, logger.Warning, &lexer.tracker, lexer.Range(),
@@ -1482,7 +1542,7 @@ func (lexer *Lexer) next() {
 
 				// Handle legacy HTML-style comments
 			case '!':
-				if strings.HasPrefix(lexer.source.Contents[lexer.start:], "<!--") {
+				if strings.HasPrefix(lexer.source.Contents[lexer.start:], "<!--") && !lexer.NoHTMLComments {
 					lexer.step()
 					lexer.step()
 					lexer.step()
@@ -1683,7 +1743,7 @@ func (lexer *Lexer) next() {
 			// Now do the slow path for any remaining non-ASCII identifier characters
 			lexer.step()
 			if lexer.codePoint >= 0x80 {
-				for js_ast.IsIdentifierContinue(lexer.codePoint) {
+				for lexer.isIdentifierContinue(lexer.codePoint) {
 					lexer.step()
 				}
 			}
@@ -1709,15 +1769,16 @@ func (lexer *Lexer) next() {
 			lexer.parseNumericLiteralOrDot()
 
 		default:
-			// Check for unusual whitespace characters
-			if js_ast.IsWhitespace(lexer.codePoint) {
+			// Check for unusual whitespace characters. TypeScript's scanner also
+			// treats U+0085 and U+200B as whitespace.
+			if js_ast.IsWhitespace(lexer.codePoint) || (lexer.TypeScriptWhitespace && (lexer.codePoint == 0x85 || lexer.codePoint == 0x200B)) {
 				lexer.step()
 				continue
 			}
 
-			if js_ast.IsIdentifierStart(lexer.codePoint) {
+			if lexer.isIdentifierStart(lexer.codePoint) {
 				lexer.step()
-				for js_ast.IsIdentifierContinue(lexer.codePoint) {
+				for lexer.isIdentifierContinue(lexer.codePoint) {
 					lexer.step()
 				}
 				if lexer.codePoint == '\\' {
@@ -1746,6 +1807,19 @@ const (
 
 // This is an edge case that doesn't really exist in the wild, so it doesn't
 // need to be as fast as possible.
+// hasSurrogateEscape reports whether an identifier's text has a "\uXXXX"
+// escape of a surrogate code unit.
+func hasSurrogateEscape(raw string) bool {
+	for i := 0; i+6 <= len(raw); i++ {
+		if raw[i] == '\\' && raw[i+1] == 'u' && raw[i+2] != '{' {
+			if v, err := strconv.ParseUint(raw[i+2:i+6], 16, 32); err == nil && v >= 0xD800 && v <= 0xDFFF {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 func (lexer *Lexer) scanIdentifierWithEscapes(kind identifierKind) (MaybeSubstring, T) {
 	// First pass: scan over the identifier to see how long it is
 	for {
@@ -1788,7 +1862,7 @@ func (lexer *Lexer) scanIdentifierWithEscapes(kind identifierKind) (MaybeSubstri
 		}
 
 		// Stop when we reach the end of the identifier
-		if !js_ast.IsIdentifierContinue(lexer.codePoint) {
+		if !lexer.isIdentifierContinue(lexer.codePoint) {
 			break
 		}
 		lexer.step()
@@ -1807,7 +1881,10 @@ func (lexer *Lexer) scanIdentifierWithEscapes(kind identifierKind) (MaybeSubstri
 	if kind == privateIdentifier {
 		identifier = identifier[1:] // Skip over the "#"
 	}
-	if !js_ast.IsIdentifier(identifier) {
+	if !lexer.isIdentifier(identifier) || (lexer.RecordTokens && hasSurrogateEscape(lexer.Raw())) {
+		// Each escape must be a code point that can be part of an identifier,
+		// so an escaped surrogate pair is invalid even though it decodes to
+		// one, as the reference parsers of ESTree mode report
 		lexer.addRangeError(logger.Range{Loc: logger.Loc{Start: int32(lexer.start)}, Len: int32(lexer.end - lexer.start)},
 			fmt.Sprintf("Invalid identifier: %q", text))
 	}
@@ -2129,7 +2206,7 @@ func (lexer *Lexer) parseNumericLiteralOrDot() {
 	}
 
 	// Identifiers can't occur immediately after numbers
-	if js_ast.IsIdentifierStart(lexer.codePoint) {
+	if lexer.isIdentifierStart(lexer.codePoint) {
 		lexer.SyntaxError()
 	}
 
@@ -2169,8 +2246,17 @@ func (lexer *Lexer) scanRegExp() {
 		switch lexer.codePoint {
 		case '/':
 			lexer.step()
+			if lexer.RecordTokens {
+				// ESTree mode reads every identifier character as a flag and
+				// checks the flags afterwards, as each flavor's reference
+				// parser does
+				for lexer.isIdentifierContinue(lexer.codePoint) {
+					lexer.step()
+				}
+				return
+			}
 			bits := uint32(0)
-			for js_ast.IsIdentifierContinue(lexer.codePoint) {
+			for lexer.isIdentifierContinue(lexer.codePoint) {
 				switch lexer.codePoint {
 				case 'd', 'g', 'i', 'm', 's', 'u', 'v', 'y':
 					bit := uint32(1) << uint32(lexer.codePoint-'a')

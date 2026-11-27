@@ -1,0 +1,1 @@
+{"parser":"babel","error":{"message":"Only one default export allowed per module. (2:0)","line":2,"column":0,"index":18}}

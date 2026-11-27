@@ -1,0 +1,1 @@
+{"parser":"typescript-estree","error":{"message":"An instantiation expression cannot be followed by a property access.","line":1,"column":9,"index":9}}

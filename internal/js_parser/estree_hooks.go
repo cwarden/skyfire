@@ -153,6 +153,49 @@ func (p *parser) estClassIndexSignature(startLoc logger.Loc, keyRange logger.Ran
 // rejects with the options Salesforce Code Analyzer passes to it: the
 // "decorators" plugin with decoratorsBeforeExport set to false, the "jsx"
 // plugin, and no other syntax plugins.
+// estTSFlavor reports whether the parser produces the typescript-estree
+// flavor. That flavor accepts the code that TypeScript's parser accepts,
+// including code for which TypeScript reports errors only in its checker
+// and esbuild's parse pass reports an error.
+func (p *parser) estTSFlavor() bool {
+	return p.est != nil && p.est.flavor == ast.FlavorTSESTree
+}
+
+// estNextIsIdentifierOrLiteralOnSameLine reports whether the current token,
+// which follows "await" or "yield", is an identifier, a keyword or a
+// literal on the same line, as TypeScript's
+// nextTokenIsIdentifierOrKeywordOrLiteralOnSameLine checks.
+func (p *parser) estNextIsIdentifierOrLiteralOnSameLine() bool {
+	if p.lexer.HasNewlineBefore {
+		return false
+	}
+	switch p.lexer.Token {
+	case js_lexer.TNumericLiteral, js_lexer.TBigIntegerLiteral, js_lexer.TStringLiteral:
+		return true
+	}
+	return p.lexer.IsIdentifierOrKeyword()
+}
+
+// estMarkRestParam records that a parameter binding is a rest parameter.
+func (p *parser) estMarkRestParam(b js_ast.Binding) {
+	if b.Data == nil {
+		return
+	}
+	if p.est.restParams == nil {
+		p.est.restParams = make(map[js_ast.B]bool)
+	}
+	p.est.restParams[b.Data] = true
+}
+
+// estCommaBefore reports whether the current token, a comma, is followed by
+// the given token.
+func (p *parser) estCommaBefore(t js_lexer.T) bool {
+	old := p.lexer
+	defer func() { p.lexer = old }()
+	p.lexer.Next()
+	return p.lexer.Token == t
+}
+
 func (p *parser) estBabel() bool {
 	return p.est != nil && p.est.flavor == ast.FlavorBabel
 }
@@ -161,6 +204,44 @@ func (p *parser) estBabel() bool {
 func (p *parser) estBabelReject(r logger.Range, text string) {
 	if p.estBabel() {
 		p.log.AddError(&p.tracker, r, text)
+	}
+}
+
+// estEspree reports whether the parse is for the espree flavor of
+// JavaScript.
+func (p *parser) estEspree() bool {
+	return p.est != nil && p.est.flavor == ast.FlavorESTree && !p.options.ts.Parse
+}
+
+// estUsingOfInitializer reports whether the current "of" token, after
+// "using" in a for loop head, is the name of a using declaration with an
+// initializer, as in "for (using of = a;;)".
+func (p *parser) estUsingOfInitializer() bool {
+	if p.est == nil {
+		return false
+	}
+	oldLexer := p.lexer
+	p.lexer.Next()
+	isInitializer := p.lexer.Token == js_lexer.TEquals
+	p.lexer = oldLexer
+	return isInitializer
+}
+
+// estNextIsUsing reports whether the token after the current one is
+// "using".
+func (p *parser) estNextIsUsing() bool {
+	oldLexer := p.lexer
+	p.lexer.Next()
+	isUsing := p.lexer.IsContextualKeyword("using")
+	p.lexer = oldLexer
+	return isUsing
+}
+
+// estEspreeReject adds an error for the token at r, which espree rejects as
+// syntax that acorn does not support.
+func (p *parser) estEspreeReject(r logger.Range) {
+	if p.estEspree() {
+		p.log.AddError(&p.tracker, r, "Unexpected \""+p.source.TextForRange(r)+"\"")
 	}
 }
 

@@ -1407,7 +1407,8 @@ func (p *parser) parseTypeScriptEnumStmt(loc logger.Loc, opts parseStmtOpts) js_
 		if p.lexer.Token == js_lexer.TStringLiteral {
 			value.Name = p.lexer.StringLiteral()
 			nameText = helpers.UTF16ToString(value.Name)
-		} else if p.lexer.IsIdentifierOrKeyword() {
+		} else if p.lexer.IsIdentifierOrKeyword() || (p.lexer.Token == js_lexer.TPrivateIdentifier && p.estTSFlavor()) {
+			// TypeScript reports a private name here in its checker
 			nameText = p.lexer.Identifier.String
 			value.Name = helpers.StringToUTF16(nameText)
 		} else {
@@ -1435,6 +1436,10 @@ func (p *parser) parseTypeScriptEnumStmt(loc logger.Loc, opts parseStmtOpts) js_
 			IsEnumValue: true,
 		}
 
+		if p.lexer.Token == js_lexer.TSemicolon && p.estTSFlavor() {
+			p.log.AddError(&p.tracker, p.lexer.Range(), "An enum member name must be followed by a ',', '=', or '}'.")
+			panic(js_lexer.LexerPanic{})
+		}
 		if p.lexer.Token != js_lexer.TComma && p.lexer.Token != js_lexer.TSemicolon {
 			if p.lexer.IsIdentifierOrKeyword() || p.lexer.Token == js_lexer.TStringLiteral {
 				var errorLoc logger.Loc

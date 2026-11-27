@@ -1,0 +1,1 @@
+{"parser":"babel","error":{"message":"The 'u' and 'v' regular expression flags cannot be enabled at the same time. (1:9)","line":1,"column":9,"index":9}}

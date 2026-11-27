@@ -1,0 +1,1 @@
+{"parser":"babel","error":{"message":"Binding 'eval' in strict mode. (1:4)","line":1,"column":4,"index":4}}

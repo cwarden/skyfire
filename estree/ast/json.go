@@ -7,6 +7,7 @@ import (
 	"math"
 	"math/big"
 	"strconv"
+	"strings"
 )
 
 // Flavor selects which properties MarshalJSON writes.
@@ -62,9 +63,43 @@ type jsonWriter struct {
 	noOptional map[Node]bool
 }
 
+// str writes s as a JSON string. A string value can hold a lone surrogate,
+// such as the value of "\uD800", encoded as WTF-8; it is written as a
+// "\uXXXX" escape so that a JSON reader gets the same UTF-16 string as the
+// reference parsers produce.
 func (w *jsonWriter) str(s string) {
 	data, _ := json.Marshal(s)
-	w.b.Write(data)
+	if !hasWTF8Surrogate(s) {
+		w.b.Write(data)
+		return
+	}
+	w.b.WriteByte('"')
+	segment := 0
+	for i := 0; i+2 < len(s); i++ {
+		if isWTF8Surrogate(s, i) {
+			data, _ := json.Marshal(s[segment:i])
+			w.b.Write(data[1 : len(data)-1])
+			unit := 0xD000 | rune(s[i+1]&0x3F)<<6 | rune(s[i+2]&0x3F)
+			fmt.Fprintf(w.b, `\u%04x`, unit)
+			i += 2
+			segment = i + 1
+		}
+	}
+	data, _ = json.Marshal(s[segment:])
+	w.b.Write(data[1:])
+}
+
+func isWTF8Surrogate(s string, i int) bool {
+	return s[i] == 0xED && s[i+1] >= 0xA0 && s[i+1] <= 0xBF && s[i+2] >= 0x80 && s[i+2] <= 0xBF
+}
+
+func hasWTF8Surrogate(s string) bool {
+	for i := 0; i+2 < len(s); i++ {
+		if isWTF8Surrogate(s, i) {
+			return true
+		}
+	}
+	return false
 }
 
 func (w *jsonWriter) rangeLoc(r Range, loc SourceLocation) {
@@ -124,6 +159,12 @@ func (w *jsonWriter) node(n Node) {
 	if w.flavor == FlavorESTree && n.Type() == "JSXOpeningFragment" {
 		// acorn-jsx gives opening fragments the properties of an opening element
 		w.b.WriteString(`,"attributes":[],"selfClosing":false`)
+	}
+	if t, ok := n.(*JSXText); ok && w.flavor == FlavorESTree && strings.HasSuffix(t.Raw, "n") {
+		// acorn-jsx builds JSXText with acorn's literal parser, which gives a
+		// literal whose raw text ends in "n" a "bigint" property holding its value
+		w.b.WriteString(`,"bigint":`)
+		w.str(t.Value)
 	}
 	if e, ok := n.(*ImportExpression); ok && w.flavor == FlavorBabel {
 		// Babel sets "attributes" to the same node as "options"

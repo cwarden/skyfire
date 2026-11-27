@@ -1,0 +1,1 @@
+{"parser":"typescript-estree","error":{"message":"A decorator can only decorate a method implementation, not an overload.","line":2,"column":1,"index":11}}

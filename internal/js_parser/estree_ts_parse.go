@@ -12,6 +12,7 @@ import (
 	"github.com/octoberswimmer/skyfire/internal/helpers"
 	"github.com/octoberswimmer/skyfire/internal/js_ast"
 	"github.com/octoberswimmer/skyfire/internal/js_lexer"
+	"github.com/octoberswimmer/skyfire/internal/logger"
 )
 
 type tsParseFlags uint8
@@ -360,12 +361,30 @@ func (p *parser) tsCanStartType() bool {
 
 func (p *parser) tsPostfixType() ast.Node {
 	start := p.tsStart()
+	// TypeScript's node for the type starts after the previous token
+	fullStart := p.estPrevEnd()
 	typ := p.tsNonArrayType()
 	for !p.lexer.HasNewlineBefore {
 		switch p.lexer.Token {
 		case js_lexer.TExclamation:
-			// A JSDoc non-null type. TypeScript parses it and reports an error.
+			// A postfix JSDoc non-nullable type such as "T!"
+			innerEnd := p.estPrevEnd()
+			end := p.lexer.Range().End()
 			p.lexer.Next()
+			n := &ast.TSJSDocNonNullableType{TypeAnnotation: p.tsJSDocTypeAnnotation(fullStart, typ, innerEnd), Postfix: true}
+			typ = p.tsSet(n, start, end)
+			continue
+		case js_lexer.TQuestion:
+			// A postfix JSDoc nullable type such as "T?", unless the "?" starts
+			// the branches of a conditional type or expression
+			if p.tsNextTokenIsStartOfType() {
+				return typ
+			}
+			innerEnd := p.estPrevEnd()
+			end := p.lexer.Range().End()
+			p.lexer.Next()
+			n := &ast.TSJSDocNullableType{TypeAnnotation: p.tsJSDocTypeAnnotation(fullStart, typ, innerEnd), Postfix: true}
+			typ = p.tsSet(n, start, end)
 			continue
 		case js_lexer.TOpenBracket:
 			p.lexer.Next()
@@ -400,10 +419,89 @@ var tsKeywordTypes = map[string]func() ast.Node{
 	"intrinsic": func() ast.Node { return &ast.TSIntrinsicKeyword{} },
 }
 
+// tsJSDocTypeAnnotation wraps the type of a JSDoc nullable or non-nullable
+// type in a TSTypeAnnotation the way typescript-estree's
+// convertTypeAnnotation does: the range starts one before the start of the
+// TypeScript node of the type, which includes the trivia after the previous
+// token, and ends at the end of that node, which includes parentheses.
+func (p *parser) tsJSDocTypeAnnotation(fullStart int32, typ ast.Node, end int32) ast.Node {
+	return p.tsSet(&ast.TSTypeAnnotation{TypeAnnotation: typ}, fullStart-1, end)
+}
+
+// tsJSDocUnknownOrNullable parses the rest of a prefix "?" type, which
+// spans qStart to qEnd: "?" alone before ",", "}", ")", ">", "=" or "|" is
+// a JSDoc unknown type, and "?" followed by a type is a JSDoc nullable type.
+func (p *parser) tsJSDocUnknownOrNullable(qStart int32, qEnd int32) ast.Node {
+	switch p.lexer.Token {
+	case js_lexer.TComma, js_lexer.TCloseBrace, js_lexer.TCloseParen, js_lexer.TGreaterThan, js_lexer.TEquals, js_lexer.TBar:
+		return p.tsSet(&ast.TSJSDocUnknownType{}, qStart, qEnd)
+	}
+	typ := p.tsType(0)
+	end := p.estPrevEnd()
+	n := &ast.TSJSDocNullableType{TypeAnnotation: p.tsJSDocTypeAnnotation(qEnd, typ, end)}
+	return p.tsSet(n, qStart, end)
+}
+
+// tsNextTokenIsStartOfType reports whether the token after the current one
+// can start a type, as TypeScript's isStartOfType decides it.
+func (p *parser) tsNextTokenIsStartOfType() bool {
+	old := p.lexer
+	defer func() { p.lexer = old }()
+	p.lexer.Next()
+	switch p.lexer.Token {
+	case js_lexer.TIdentifier, js_lexer.TVoid, js_lexer.TNull, js_lexer.TThis, js_lexer.TTypeof, js_lexer.TNew,
+		js_lexer.TOpenBrace, js_lexer.TOpenBracket, js_lexer.TLessThan, js_lexer.TBar, js_lexer.TAmpersand,
+		js_lexer.TStringLiteral, js_lexer.TNumericLiteral, js_lexer.TBigIntegerLiteral, js_lexer.TTrue, js_lexer.TFalse,
+		js_lexer.TAsterisk, js_lexer.TQuestion, js_lexer.TExclamation, js_lexer.TDotDotDot, js_lexer.TImport,
+		js_lexer.TNoSubstitutionTemplateLiteral, js_lexer.TTemplateHead, js_lexer.TFunction, js_lexer.TOpenParen:
+		return true
+	case js_lexer.TMinus:
+		p.lexer.Next()
+		return p.lexer.Token == js_lexer.TNumericLiteral || p.lexer.Token == js_lexer.TBigIntegerLiteral
+	}
+	return false
+}
+
 func (p *parser) tsNonArrayType() ast.Node {
 	start := p.tsStart()
 	r := p.lexer.Range()
 	switch p.lexer.Token {
+	case js_lexer.TAsterisk:
+		// A JSDoc "all" type
+		p.lexer.Next()
+		return p.tsSet(&ast.TSJSDocAllType{}, r.Loc.Start, r.End())
+
+	case js_lexer.TAsteriskEquals:
+		// "*" before "=", as in "let x: *= 1"
+		p.lexer.SplitAsteriskEquals()
+		return p.tsSet(&ast.TSJSDocAllType{}, r.Loc.Start, r.Loc.Start+1)
+
+	case js_lexer.TQuestion:
+		p.lexer.Next()
+		return p.tsJSDocUnknownOrNullable(r.Loc.Start, r.End())
+
+	case js_lexer.TQuestionQuestion:
+		// TypeScript reads "??" as two prefix "?" tokens, of which
+		// typescript-estree's token list has only the second
+		p.lexer.Next()
+		if n := len(p.lexer.Tokens); n >= 2 && p.lexer.Tokens[n-2].Start == r.Loc.Start {
+			p.lexer.Tokens[n-2].Start++
+			p.lexer.Tokens[n-2].Kind = js_lexer.TQuestion
+		}
+		inner := p.tsJSDocUnknownOrNullable(r.Loc.Start+1, r.End())
+		end := p.estPrevEnd()
+		n := &ast.TSJSDocNullableType{TypeAnnotation: p.tsJSDocTypeAnnotation(r.Loc.Start+1, inner, end)}
+		return p.tsSet(n, r.Loc.Start, end)
+
+	case js_lexer.TExclamation:
+		// A prefix JSDoc non-nullable type, which applies to a type without
+		// array suffixes
+		p.lexer.Next()
+		typ := p.tsNonArrayType()
+		end := p.estPrevEnd()
+		n := &ast.TSJSDocNonNullableType{TypeAnnotation: p.tsJSDocTypeAnnotation(r.End(), typ, end)}
+		return p.tsSet(n, r.Loc.Start, end)
+
 	case js_lexer.TIdentifier:
 		if make, ok := tsKeywordTypes[p.lexer.Raw()]; ok && p.lexer.Raw() != "intrinsic" {
 			old := p.lexer
@@ -583,6 +681,10 @@ func (p *parser) tsEntityName(allowThis bool) ast.Node {
 	}
 	for p.lexer.Token == js_lexer.TDot {
 		p.lexer.Next()
+		if p.lexer.Token == js_lexer.TLessThan {
+			// JSDoc type arguments, as in "Array.<T>"
+			break
+		}
 		var right ast.Node
 		if p.lexer.Token == js_lexer.TPrivateIdentifier {
 			r := p.lexer.Range()
@@ -614,11 +716,17 @@ func (p *parser) tsImportType() ast.Node {
 	start := p.tsStart()
 	p.lexer.Expect(js_lexer.TImport)
 	p.lexer.Expect(js_lexer.TOpenParen)
-	sr := p.lexer.Range()
-	value := helpers.UTF16ToString(p.lexer.StringLiteral())
-	p.lexer.Expect(js_lexer.TStringLiteral)
-	source := p.estc.stringLiteral(sr.Loc.Start, sr.End(), value)
-	n := &ast.TSImportType{Source: source}
+	n := &ast.TSImportType{}
+	if p.lexer.Token != js_lexer.TStringLiteral && p.estTSFlavor() {
+		// TypeScript parses any type here and reports it in its checker;
+		// typescript-estree leaves the argument out
+		p.tsType(0)
+	} else {
+		sr := p.lexer.Range()
+		value := helpers.UTF16ToString(p.lexer.StringLiteral())
+		p.lexer.Expect(js_lexer.TStringLiteral)
+		n.Source = p.estc.stringLiteral(sr.Loc.Start, sr.End(), value)
+	}
 	if p.lexer.Token == js_lexer.TComma {
 		p.lexer.Next()
 		if p.lexer.Token != js_lexer.TCloseParen {
@@ -694,16 +802,29 @@ func (p *parser) tsTupleElement() ast.Node {
 				p.lexer.Next()
 			}
 			p.lexer.Expect(js_lexer.TColon)
-			typ := p.tsType(0)
+			var typ ast.Node
+			if p.lexer.Token == js_lexer.TDotDotDot && p.estTSFlavor() {
+				// "name: ...T", which TypeScript reports in its checker
+				restStart := p.tsStart()
+				p.lexer.Next()
+				inner := p.tsType(0)
+				typ = p.tsSet(&ast.TSRestType{TypeAnnotation: inner}, restStart, p.estPrevEnd())
+			} else {
+				typ = p.tsType(0)
+			}
 			element = p.tsSet(&ast.TSNamedTupleMember{Label: label, ElementType: typ, Optional: isOptionalLabel}, innerStart, p.estPrevEnd())
 		}
 	}
 	if element == nil {
 		element = p.tsType(0)
-		if p.lexer.Token == js_lexer.TQuestion && !isRest {
-			end := p.lexer.Range().End()
-			p.lexer.Next()
-			element = p.tsSet(&ast.TSOptionalType{TypeAnnotation: element}, innerStart, end)
+		if nullable, ok := element.(*ast.TSJSDocNullableType); ok && nullable.Postfix && !isRest {
+			// TypeScript turns a postfix "?" type at the top of a tuple element
+			// into an optional type
+			inner, _ := nullable.TypeAnnotation.(*ast.TSTypeAnnotation)
+			r := nullable.Range
+			element = &ast.TSOptionalType{TypeAnnotation: inner.TypeAnnotation}
+			ast.SetRange(element, r)
+			ast.SetLoc(element, nullable.Loc)
 		}
 	}
 	if isRest {
@@ -767,7 +888,8 @@ func (p *parser) tsMappedType() ast.Node {
 		p.lexer.Next()
 		n.TypeAnnotation = p.tsType(0)
 	}
-	if p.lexer.Token == js_lexer.TSemicolon || p.lexer.Token == js_lexer.TComma {
+	// TypeScript accepts only ";" after the member of a mapped type
+	if p.lexer.Token == js_lexer.TSemicolon || (p.lexer.Token == js_lexer.TComma && !p.estTSFlavor()) {
 		p.lexer.Next()
 	}
 	end := p.lexer.Range().End()
@@ -902,6 +1024,14 @@ func (p *parser) tsTypeMember() ast.Node {
 			n.ReturnType = p.tsReturnTypeAnnotation()
 			end = p.est.byteEnd(n.ReturnType)
 		}
+		if kind != "method" && p.lexer.Token == js_lexer.TOpenBrace {
+			// TypeScript parses the body of an accessor signature and reports
+			// it in its checker, and typescript-estree leaves the body out
+			scopeIndex := p.pushScopeForParsePass(js_ast.ScopeFunctionArgs, logger.Loc{Start: start})
+			p.parseFnBody(fnOrArrowDataParse{})
+			p.popAndDiscardScope(scopeIndex)
+			end = p.estPrevEnd()
+		}
 		return p.tsSet(n, start, p.tsMemberSeparator(end))
 	}
 	n := &ast.TSPropertySignature{Key: key, Computed: computed, Optional: optional, Readonly: readonly, Static: isStatic, Accessibility: accessibility}
@@ -958,14 +1088,33 @@ func (p *parser) tsIndexSignature(start int32) ast.Node {
 	p.lexer.Expect(js_lexer.TOpenBracket)
 	params := []ast.Node{}
 	for p.lexer.Token != js_lexer.TCloseBracket {
+		// TypeScript parses rest and optional index signature parameters and
+		// reports them in its checker
 		paramStart := p.tsStart()
+		isRest := false
+		if p.lexer.Token == js_lexer.TDotDotDot {
+			isRest = true
+			p.lexer.Next()
+		}
 		id := p.tsIdentifier()
 		end := p.est.byteEnd(id)
-		if p.lexer.Token == js_lexer.TColon {
-			id.TypeAnnotation = p.tsTypeAnnotation()
-			end = p.est.byteEnd(id.TypeAnnotation)
+		if p.lexer.Token == js_lexer.TQuestion {
+			id.Optional = true
+			end = p.lexer.Range().End()
+			p.lexer.Next()
 		}
-		params = append(params, p.tsSet(id, paramStart, end))
+		var typeAnnotation ast.Node
+		if p.lexer.Token == js_lexer.TColon {
+			typeAnnotation = p.tsTypeAnnotation()
+			end = p.est.byteEnd(typeAnnotation)
+		}
+		if isRest {
+			rest := &ast.RestElement{Argument: id, TypeAnnotation: typeAnnotation}
+			params = append(params, p.tsSet(rest, paramStart, end))
+		} else {
+			id.TypeAnnotation = typeAnnotation
+			params = append(params, p.tsSet(id, paramStart, end))
+		}
 		if p.lexer.Token != js_lexer.TComma {
 			break
 		}
@@ -1203,6 +1352,10 @@ func (p *parser) tsTryTypeArgumentsInExpression() (result ast.Node) {
 			break
 		}
 		p.lexer.Next()
+		if p.lexer.Token == js_lexer.TGreaterThan {
+			// TypeScript accepts a trailing comma and reports it in its checker
+			break
+		}
 	}
 	end := p.lexer.Range().End()
 	p.lexer.Expect(js_lexer.TGreaterThan)

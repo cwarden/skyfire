@@ -1,0 +1,1 @@
+{"parser":"typescript-estree","error":{"message":"'import.defer' is only valid when called. Use 'import.defer()' instead.","line":1,"column":4,"index":4}}

@@ -63,9 +63,14 @@ func ParseESTree(log logger.Log, source logger.Source, opts ESTreeOptions) (prog
 		options.jsx.ImportSource = defaultJSXImportSource
 	}
 
-	lexer := js_lexer.NewLexer(log, source, options.ts)
-	lexer.RecordTokens = true
-	lexer.RecordCurrentToken()
+	lexer := js_lexer.NewLexerWithSettings(log, source, options.ts, func(lexer *js_lexer.Lexer) {
+		lexer.RecordTokens = true
+		lexer.StrictJSXText = opts.Flavor == ast.FlavorESTree
+		lexer.TypeScriptWhitespace = opts.Flavor == ast.FlavorTSESTree
+		lexer.Unicode17Identifiers = opts.Flavor != ast.FlavorTSESTree && !opts.TypeScript
+		// HTML-like comments exist only in scripts; TypeScript has none
+		lexer.NoHTMLComments = (opts.SourceType != "script" && opts.SourceType != "commonjs") || opts.TypeScript || opts.Flavor == ast.FlavorTSESTree
+	})
 
 	p := newParser(log, source, lexer, &options)
 	p.est = newESTreeState(opts.Flavor)
@@ -79,6 +84,7 @@ func ParseESTree(log logger.Log, source logger.Source, opts ESTreeOptions) (prog
 	}
 
 	script := opts.SourceType == "script" || opts.SourceType == "commonjs"
+	p.est.script = script
 	if !script || opts.TypeScript {
 		// TypeScript parses top-level await whatever the source type
 		p.fnOrArrowDataParse.await = allowExpr
@@ -114,8 +120,12 @@ func ParseESTree(log logger.Log, source logger.Source, opts ESTreeOptions) (prog
 		p.log.AddError(&p.tracker, p.lexer.LegacyHTMLCommentRange, "Legacy HTML single-line comments are not allowed in ECMAScript modules")
 	}
 
+	if opts.Flavor == ast.FlavorBabel {
+		p.est.dropEscapedLineSeparators(source.Contents, p.lexer.Tokens)
+	}
 	c := p.estc
 	program = &ast.Program{SourceType: "module", Body: c.stmts(stmts)}
+	p.estFixSoupRanges(program)
 	switch {
 	case c.ts || c.babel:
 		// @typescript-eslint/parser reports the configured source type,
@@ -133,16 +143,14 @@ func ParseESTree(log logger.Log, source logger.Source, opts ESTreeOptions) (prog
 
 	start, end := int32(0), int32(len(source.Contents))
 	if c.ts {
-		if len(c.p.lexer.Tokens) > 0 {
-			start = c.p.lexer.Tokens[0].Start
-			for _, t := range c.p.lexer.Tokens {
-				if t.Kind != js_lexer.THashbang {
-					start = t.Start
-					break
-				}
+		// The Program starts at the first token other than a #! line, or at
+		// the end when there is none
+		start = end
+		for _, t := range c.p.lexer.Tokens {
+			if t.Kind != js_lexer.THashbang && t.Kind != js_lexer.TEndOfFile {
+				start = t.Start
+				break
 			}
-		} else {
-			start = end
 		}
 	} else if c.babel {
 		// @babel/eslint-parser's convertProgramNode starts the Program at
@@ -174,6 +182,13 @@ func ParseESTree(log logger.Log, source logger.Source, opts ESTreeOptions) (prog
 		}
 	}
 	ast.SetParents(program)
+	// esbuild reports these errors in its visit pass, which does not run.
+	// The log keeps the error that comes first in the source.
+	if opts.Flavor == ast.FlavorTSESTree {
+		p.validateTSESTree(program)
+	} else if !opts.TypeScript {
+		p.validateESTree(program, !script)
+	}
 	return program, true
 }
 
@@ -202,6 +217,9 @@ func (c *estConv) convertTokens(program *ast.Program) []ast.Token {
 			if m, ok := n.(*ast.MetaProperty); ok && m.Meta != nil {
 				delete(c.identStarts, m.Meta.GetRange()[0])
 			}
+			if c.ts {
+				c.markTSTokenIdentifiers(n)
+			}
 			return true
 		}, nil)
 	}
@@ -225,6 +243,9 @@ func (c *estConv) convertTokens(program *ast.Program) []ast.Token {
 			}
 		case t.Mode == js_lexer.TokenModeInsideJSXElement && t.Kind == js_lexer.TIdentifier:
 			tok.Type = "JSXIdentifier"
+			if c.ts && c.jsxNamespaceStarts[c.est.offset16(t.Start)] {
+				tok.Type = "Identifier"
+			}
 		case t.Mode == js_lexer.TokenModeInsideJSXElement && t.Kind == js_lexer.TStringLiteral:
 			tok.Type = "JSXText"
 			if c.babel {
@@ -234,6 +255,11 @@ func (c *estConv) convertTokens(program *ast.Program) []ast.Token {
 			tok.Type = c.tokenType(t, raw)
 			if tok.Type == "PrivateIdentifier" {
 				tok.Value = strings.TrimPrefix(raw, "#")
+			}
+			if !c.ts && (tok.Type == "Identifier" || tok.Type == "Keyword" || tok.Type == "PrivateIdentifier") && strings.IndexByte(tok.Value, '\\') >= 0 {
+				// espree and Babel give a name with escape sequences its decoded
+				// value
+				tok.Value = decodeIdentifierEscapes(tok.Value)
 			}
 			if c.babel {
 				tok.Value = c.babelTokenValue(t, tok.Value)
@@ -390,11 +416,46 @@ func (c *estConv) babelTokenValue(t js_lexer.TokenRecord, value string) string {
 // markJSXMemberIdentifiers finds the identifiers of non-computed member
 // expressions inside JSX elements. typescript-estree gives their tokens the
 // type JSXIdentifier.
+// markTSTokenIdentifiers corrects the token types of keywords whose node
+// type differs from their token type in TypeScript: "this" in a type query
+// is an identifier, and "with" in the options of an import type is a
+// keyword.
+func (c *estConv) markTSTokenIdentifiers(n ast.Node) {
+	switch n := n.(type) {
+	case *ast.TSTypeQuery:
+		name := n.ExprName
+		for {
+			if q, ok := name.(*ast.TSQualifiedName); ok {
+				name = q.Left
+				continue
+			}
+			break
+		}
+		if this, ok := name.(*ast.ThisExpression); ok {
+			c.identStarts[this.Range[0]] = true
+		}
+	case *ast.TSImportType:
+		if obj, ok := n.Options.(*ast.ObjectExpression); ok {
+			for _, prop := range obj.Properties {
+				if p, ok := prop.(*ast.Property); ok {
+					if key, ok := p.Key.(*ast.Identifier); ok && key.Name == "with" {
+						delete(c.identStarts, key.Range[0])
+					}
+				}
+			}
+		}
+	}
+}
+
 func (c *estConv) markJSXMemberIdentifiers(program *ast.Program) {
 	c.jsxIdentStarts = make(map[int]bool)
+	c.jsxNamespaceStarts = make(map[int]bool)
 	depth := 0
 	ast.Walk(program, func(n ast.Node) bool {
 		switch n := n.(type) {
+		case *ast.JSXNamespacedName:
+			c.jsxNamespaceStarts[n.Namespace.GetRange()[0]] = true
+			c.jsxNamespaceStarts[n.Name.GetRange()[0]] = true
 		case *ast.JSXElement, *ast.JSXFragment:
 			depth++
 		case *ast.MemberExpression:

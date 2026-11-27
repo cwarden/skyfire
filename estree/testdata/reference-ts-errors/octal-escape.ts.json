@@ -1,0 +1,1 @@
+{"parser":"typescript-estree","error":{"message":"Octal escape sequences are not allowed. Use the syntax '\\x01'.","line":1,"column":9,"index":9}}

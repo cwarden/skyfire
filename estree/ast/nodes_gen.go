@@ -772,7 +772,7 @@ var propInfo = map[string][]propMeta{
 	"TSImportType": {
 		{name: "options", espree: false, nullable: true, undefinable: false, anyType: false, omitFalse: false},
 		{name: "qualifier", espree: false, nullable: true, undefinable: false, anyType: false, omitFalse: false},
-		{name: "source", espree: false, nullable: false, undefinable: false, anyType: false, omitFalse: false},
+		{name: "source", espree: false, nullable: false, undefinable: true, anyType: false, omitFalse: false},
 		{name: "typeArguments", espree: false, nullable: true, undefinable: false, anyType: false, omitFalse: false},
 	},
 	"TSIndexSignature": {
@@ -811,6 +811,22 @@ var propInfo = map[string][]propMeta{
 		{name: "types", espree: false, nullable: false, undefinable: false, anyType: false, omitFalse: false},
 	},
 	"TSIntrinsicKeyword": {},
+	"TSJSDocAllType": {
+		{name: "id", espree: false, nullable: false, undefinable: false, anyType: false, omitFalse: false},
+	},
+	"TSJSDocNonNullableType": {
+		{name: "id", espree: false, nullable: false, undefinable: false, anyType: false, omitFalse: false},
+		{name: "postfix", espree: false, nullable: false, undefinable: false, anyType: false, omitFalse: false},
+		{name: "typeAnnotation", espree: false, nullable: false, undefinable: false, anyType: false, omitFalse: false},
+	},
+	"TSJSDocNullableType": {
+		{name: "id", espree: false, nullable: false, undefinable: false, anyType: false, omitFalse: false},
+		{name: "postfix", espree: false, nullable: false, undefinable: false, anyType: false, omitFalse: false},
+		{name: "typeAnnotation", espree: false, nullable: false, undefinable: false, anyType: false, omitFalse: false},
+	},
+	"TSJSDocUnknownType": {
+		{name: "id", espree: false, nullable: false, undefinable: false, anyType: false, omitFalse: false},
+	},
 	"TSLiteralType": {
 		{name: "literal", espree: false, nullable: false, undefinable: false, anyType: false, omitFalse: false},
 	},
@@ -4878,6 +4894,112 @@ func (n *TSIntrinsicKeyword) Prop(name string) (any, bool) {
 	return nil, false
 }
 
+// TSJSDocAllType is the ESTree node of type "TSJSDocAllType".
+type TSJSDocAllType struct {
+	Base
+	ID float64 `json:"id"`
+}
+
+// Type returns "TSJSDocAllType".
+func (n *TSJSDocAllType) Type() string { return "TSJSDocAllType" }
+
+// EachChild calls f for each child node in visitor key order.
+func (n *TSJSDocAllType) EachChild(f func(Node)) {
+}
+
+// Prop returns the value of the named ESTree property.
+func (n *TSJSDocAllType) Prop(name string) (any, bool) {
+	switch name {
+	case "id":
+		return n.ID, true
+	}
+	return nil, false
+}
+
+// TSJSDocNonNullableType is the ESTree node of type "TSJSDocNonNullableType".
+type TSJSDocNonNullableType struct {
+	Base
+	ID             float64 `json:"id"`
+	Postfix        bool    `json:"postfix"`
+	TypeAnnotation Node    `json:"typeAnnotation"`
+}
+
+// Type returns "TSJSDocNonNullableType".
+func (n *TSJSDocNonNullableType) Type() string { return "TSJSDocNonNullableType" }
+
+// EachChild calls f for each child node in visitor key order.
+func (n *TSJSDocNonNullableType) EachChild(f func(Node)) {
+	if n.TypeAnnotation != nil {
+		f(n.TypeAnnotation)
+	}
+}
+
+// Prop returns the value of the named ESTree property.
+func (n *TSJSDocNonNullableType) Prop(name string) (any, bool) {
+	switch name {
+	case "id":
+		return n.ID, true
+	case "postfix":
+		return n.Postfix, true
+	case "typeAnnotation":
+		return n.TypeAnnotation, true
+	}
+	return nil, false
+}
+
+// TSJSDocNullableType is the ESTree node of type "TSJSDocNullableType".
+type TSJSDocNullableType struct {
+	Base
+	ID             float64 `json:"id"`
+	Postfix        bool    `json:"postfix"`
+	TypeAnnotation Node    `json:"typeAnnotation"`
+}
+
+// Type returns "TSJSDocNullableType".
+func (n *TSJSDocNullableType) Type() string { return "TSJSDocNullableType" }
+
+// EachChild calls f for each child node in visitor key order.
+func (n *TSJSDocNullableType) EachChild(f func(Node)) {
+	if n.TypeAnnotation != nil {
+		f(n.TypeAnnotation)
+	}
+}
+
+// Prop returns the value of the named ESTree property.
+func (n *TSJSDocNullableType) Prop(name string) (any, bool) {
+	switch name {
+	case "id":
+		return n.ID, true
+	case "postfix":
+		return n.Postfix, true
+	case "typeAnnotation":
+		return n.TypeAnnotation, true
+	}
+	return nil, false
+}
+
+// TSJSDocUnknownType is the ESTree node of type "TSJSDocUnknownType".
+type TSJSDocUnknownType struct {
+	Base
+	ID float64 `json:"id"`
+}
+
+// Type returns "TSJSDocUnknownType".
+func (n *TSJSDocUnknownType) Type() string { return "TSJSDocUnknownType" }
+
+// EachChild calls f for each child node in visitor key order.
+func (n *TSJSDocUnknownType) EachChild(f func(Node)) {
+}
+
+// Prop returns the value of the named ESTree property.
+func (n *TSJSDocUnknownType) Prop(name string) (any, bool) {
+	switch name {
+	case "id":
+		return n.ID, true
+	}
+	return nil, false
+}
+
 // TSLiteralType is the ESTree node of type "TSLiteralType".
 type TSLiteralType struct {
 	Base
@@ -6712,6 +6834,14 @@ func newNode(typ string) Node {
 		return &TSIntersectionType{}
 	case "TSIntrinsicKeyword":
 		return &TSIntrinsicKeyword{}
+	case "TSJSDocAllType":
+		return &TSJSDocAllType{}
+	case "TSJSDocNonNullableType":
+		return &TSJSDocNonNullableType{}
+	case "TSJSDocNullableType":
+		return &TSJSDocNullableType{}
+	case "TSJSDocUnknownType":
+		return &TSJSDocUnknownType{}
 	case "TSLiteralType":
 		return &TSLiteralType{}
 	case "TSMappedType":

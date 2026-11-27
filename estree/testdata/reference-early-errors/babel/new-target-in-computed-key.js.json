@@ -1,0 +1,1 @@
+{"parser":"babel","error":{"message":"`new.target` can only be used in functions or class properties. (2:2)","line":2,"column":2,"index":12}}

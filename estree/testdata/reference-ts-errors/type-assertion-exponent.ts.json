@@ -1,0 +1,1 @@
+{"parser":"typescript-estree","error":{"message":"A type assertion expression is not allowed in the left-hand side of an exponentiation expression. Consider enclosing the expression in parentheses.","line":1,"column":8,"index":8}}

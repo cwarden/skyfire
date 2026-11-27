@@ -1,0 +1,1 @@
+{"parser":"espree","error":{"message":"Identifier 'f' has already been declared","line":2,"column":10,"index":25}}

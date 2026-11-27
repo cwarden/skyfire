@@ -1,0 +1,1 @@
+{"parser":"babel","error":{"message":"Legacy octal literals are not allowed in strict mode. (1:4)","line":1,"column":4,"index":4}}

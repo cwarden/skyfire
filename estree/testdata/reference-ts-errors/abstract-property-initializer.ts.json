@@ -1,0 +1,1 @@
+{"parser":"typescript-estree","error":{"message":"Abstract property cannot have an initializer.","line":2,"column":14,"index":33}}

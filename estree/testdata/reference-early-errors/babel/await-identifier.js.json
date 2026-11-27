@@ -1,0 +1,1 @@
+{"parser":"babel","error":{"message":"Unexpected reserved word 'await'. (2:5)","line":2,"column":5,"index":20}}

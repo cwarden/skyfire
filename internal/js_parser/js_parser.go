@@ -1434,6 +1434,9 @@ func (p *parser) canMergeSymbols(scope *js_ast.Scope, existing ast.SymbolKind, n
 		(scope.Kind == js_ast.ScopeEntry ||
 			scope.Kind == js_ast.ScopeFunctionBody ||
 			scope.Kind == js_ast.ScopeFunctionArgs ||
+			// Babel treats the function declarations of a static block as
+			// var declarations, as the specification does
+			(scope.Kind == js_ast.ScopeClassStaticInit && p.estBabel()) ||
 			(new == existing && new.IsHoisted())) {
 		return mergeReplaceWithNew
 	}
@@ -1468,6 +1471,10 @@ func (p *parser) canMergeSymbols(scope *js_ast.Scope, existing ast.SymbolKind, n
 }
 
 func (p *parser) addSymbolAlreadyDeclaredError(name string, newLoc logger.Loc, oldLoc logger.Loc) {
+	if p.estTSFlavor() {
+		// TypeScript reports redeclarations in its checker
+		return
+	}
 	p.log.AddErrorWithNotes(&p.tracker,
 		js_lexer.RangeOfIdentifier(p.source, newLoc),
 		fmt.Sprintf("The symbol %q has already been declared", name),
@@ -1968,7 +1975,9 @@ func (from *deferredErrors) mergeInto(to *deferredErrors) {
 }
 
 func (p *parser) logExprErrors(errors *deferredErrors) {
-	if errors.invalidExprDefaultValue.Len > 0 {
+	// TypeScript parses "{a = 1}" outside a pattern and reports it in its
+	// checker
+	if errors.invalidExprDefaultValue.Len > 0 && !p.estTSFlavor() {
 		p.log.AddError(&p.tracker, errors.invalidExprDefaultValue, "Unexpected \"=\"")
 	}
 
@@ -1989,6 +1998,10 @@ func (p *parser) logDeferredArrowArgErrors(errors *deferredErrors) {
 }
 
 func (p *parser) logNullishCoalescingErrorPrecedenceError(op string) {
+	if p.estTSFlavor() {
+		// TypeScript reports this in its checker
+		return
+	}
 	prevOp := "??"
 	if p.lexer.Token == js_lexer.TQuestionQuestion {
 		op, prevOp = prevOp, op
@@ -2084,6 +2097,18 @@ type deferredArrowArgErrors struct {
 }
 
 func (p *parser) logArrowArgErrors(errors *deferredArrowArgErrors) {
+	if p.estTSFlavor() {
+		// TypeScript reports an "await" expression here in its checker, and
+		// parses "yield" in the parameters of an arrow function as an
+		// identifier
+		if errors.invalidExprYield.Len > 0 {
+			if p.est.yieldIdentifiers == nil {
+				p.est.yieldIdentifiers = make(map[int32]bool)
+			}
+			p.est.yieldIdentifiers[errors.invalidExprYield.Loc.Start] = true
+		}
+		return
+	}
 	if errors.invalidExprAwait.Len > 0 {
 		p.log.AddError(&p.tracker, errors.invalidExprAwait, "Cannot use an \"await\" expression here:")
 	}
@@ -2214,7 +2239,7 @@ func (p *parser) parseProperty(startLoc logger.Loc, kind js_ast.PropertyKind, op
 			p.log.AddError(&p.tracker, p.lexer.Range(), "TypeScript experimental decorators cannot be used on private identifiers")
 		} else if !opts.isClass {
 			p.lexer.Expected(js_lexer.TIdentifier)
-		} else if opts.tsDeclareRange.Len != 0 {
+		} else if opts.tsDeclareRange.Len != 0 && !p.estTSFlavor() {
 			p.log.AddError(&p.tracker, opts.tsDeclareRange, "\"declare\" cannot be used with a private identifier")
 		}
 		name := p.lexer.Identifier
@@ -2274,8 +2299,9 @@ func (p *parser) parseProperty(startLoc logger.Loc, kind js_ast.PropertyKind, op
 		}
 		p.lexer.Next()
 
-		// Support contextual keywords
-		if kind == js_ast.PropertyField {
+		// Support contextual keywords. TypeScript accepts modifiers in any
+		// order and reports their order in its checker.
+		if kind == js_ast.PropertyField || (p.estTSFlavor() && ((kind == js_ast.PropertyMethod && opts.isAsync) || kind == js_ast.PropertyAutoAccessor)) {
 			// Does the following token look like a key?
 			couldBeModifierKeyword := p.lexer.IsIdentifierOrKeyword()
 			if !couldBeModifierKeyword {
@@ -2306,7 +2332,8 @@ func (p *parser) parseProperty(startLoc logger.Loc, kind js_ast.PropertyKind, op
 
 				case "accessor":
 					if !p.lexer.HasNewlineBefore && !opts.isAsync && opts.isClass {
-						p.estBabelRejectPlugin(nameRange, "decoratorAutoAccessors")
+						p.estBabelRejectPlugin(p.lexer.Range(), "decoratorAutoAccessors")
+						p.estEspreeReject(p.lexer.Range())
 						return p.parseProperty(startLoc, js_ast.PropertyAutoAccessor, opts, nil)
 					}
 
@@ -2318,7 +2345,7 @@ func (p *parser) parseProperty(startLoc logger.Loc, kind js_ast.PropertyKind, op
 					}
 
 				case "static":
-					if !opts.isStatic && !opts.isAsync && opts.isClass {
+					if !opts.isStatic && (!opts.isAsync || p.estTSFlavor()) && opts.isClass {
 						opts.isStatic = true
 						return p.parseProperty(startLoc, kind, opts, nil)
 					}
@@ -2366,6 +2393,10 @@ func (p *parser) parseProperty(startLoc logger.Loc, kind js_ast.PropertyKind, op
 					}
 
 				case "abstract":
+					if !p.lexer.HasNewlineBefore && opts.isClass && p.options.ts.Parse && opts.isTSAbstract && p.estTSFlavor() {
+						// A repeated "abstract", which TypeScript reports in its checker
+						return p.parseProperty(startLoc, kind, opts, nil)
+					}
 					if !p.lexer.HasNewlineBefore && opts.isClass && p.options.ts.Parse && !opts.isTSAbstract {
 						opts.isTSAbstract = true
 						scopeIndex := len(p.scopesInOrder)
@@ -2419,7 +2450,9 @@ func (p *parser) parseProperty(startLoc logger.Loc, kind js_ast.PropertyKind, op
 						return p.parseProperty(startLoc, kind, opts, nil)
 					}
 				}
-			} else if p.lexer.Token == js_lexer.TOpenBrace && name.String == "static" && len(opts.decorators) == 0 {
+			} else if p.lexer.Token == js_lexer.TOpenBrace && name.String == "static" && (len(opts.decorators) == 0 || p.estTSFlavor()) {
+				// TypeScript parses decorators before a static block and
+				// reports them in its checker
 				loc := p.lexer.Loc()
 				p.lexer.Next()
 
@@ -2466,7 +2499,9 @@ func (p *parser) parseProperty(startLoc logger.Loc, kind js_ast.PropertyKind, op
 			// Forbid invalid identifiers
 			if (p.fnOrArrowDataParse.await != allowIdent && name.String == "await") ||
 				(p.fnOrArrowDataParse.yield != allowIdent && name.String == "yield") {
-				p.log.AddError(&p.tracker, nameRange, fmt.Sprintf("Cannot use %q as an identifier here:", name.String))
+				if !p.estTSFlavor() {
+					p.log.AddError(&p.tracker, nameRange, fmt.Sprintf("Cannot use %q as an identifier here:", name.String))
+				}
 			}
 
 			ref := p.storeNameInRef(name)
@@ -2547,8 +2582,9 @@ func (p *parser) parseProperty(startLoc logger.Loc, kind js_ast.PropertyKind, op
 
 		// Forbid the names "constructor" and "prototype" in some cases
 		if !flags.Has(js_ast.PropertyIsComputed) {
+			// TypeScript reports a static field named "prototype" in its checker
 			if str, ok := key.Data.(*js_ast.EString); ok && (helpers.UTF16EqualsString(str.Value, "constructor") ||
-				(opts.isStatic && helpers.UTF16EqualsString(str.Value, "prototype"))) {
+				(opts.isStatic && helpers.UTF16EqualsString(str.Value, "prototype") && !p.estTSFlavor())) {
 				p.log.AddError(&p.tracker, keyRange, fmt.Sprintf("Invalid field name %q", helpers.UTF16ToString(str.Value)))
 			}
 		}
@@ -2592,7 +2628,7 @@ func (p *parser) parseProperty(startLoc logger.Loc, kind js_ast.PropertyKind, op
 		// Special-case private identifiers
 		if private, ok := key.Data.(*js_ast.EPrivateIdentifier); ok {
 			name := p.loadNameFromRef(private.Ref)
-			if name == "#constructor" {
+			if name == "#constructor" && !p.estTSFlavor() {
 				p.log.AddError(&p.tracker, keyRange, fmt.Sprintf("Invalid field name %q", name))
 			}
 			var declare ast.SymbolKind
@@ -2668,6 +2704,8 @@ func (p *parser) parseProperty(startLoc logger.Loc, kind js_ast.PropertyKind, op
 			if str, ok := key.Data.(*js_ast.EString); ok {
 				if !opts.isStatic && helpers.UTF16EqualsString(str.Value, "constructor") {
 					switch {
+					case p.estTSFlavor() && (kind == js_ast.PropertyGetter || kind == js_ast.PropertySetter || (opts.isGenerator && !opts.isAsync)):
+						// TypeScript reports these in its checker
 					case kind == js_ast.PropertyGetter:
 						p.log.AddError(&p.tracker, keyRange, "Class constructor cannot be a getter")
 					case kind == js_ast.PropertySetter:
@@ -2679,7 +2717,7 @@ func (p *parser) parseProperty(startLoc logger.Loc, kind js_ast.PropertyKind, op
 					default:
 						isConstructor = true
 					}
-				} else if opts.isStatic && helpers.UTF16EqualsString(str.Value, "prototype") {
+				} else if opts.isStatic && helpers.UTF16EqualsString(str.Value, "prototype") && !p.estTSFlavor() {
 					p.log.AddError(&p.tracker, keyRange, "Invalid static method name \"prototype\"")
 				}
 			}
@@ -2719,16 +2757,17 @@ func (p *parser) parseProperty(startLoc logger.Loc, kind js_ast.PropertyKind, op
 		fn.IsUniqueFormalParameters = true
 		value := js_ast.Expr{Loc: loc, Data: &js_ast.EFunction{Fn: fn}}
 
-		// Enforce argument rules for accessors
+		// Enforce argument rules for accessors. TypeScript reports these in
+		// its checker.
 		switch kind {
 		case js_ast.PropertyGetter:
-			if len(fn.Args) > 0 {
+			if len(fn.Args) > 0 && !p.estTSFlavor() {
 				r := js_lexer.RangeOfIdentifier(p.source, fn.Args[0].Binding.Loc)
 				p.log.AddError(&p.tracker, r, fmt.Sprintf("Getter %s must have zero arguments", p.keyNameForError(key)))
 			}
 
 		case js_ast.PropertySetter:
-			if len(fn.Args) != 1 {
+			if len(fn.Args) != 1 && !p.estTSFlavor() {
 				r := js_lexer.RangeOfIdentifier(p.source, key.Loc)
 				if len(fn.Args) > 1 {
 					r = js_lexer.RangeOfIdentifier(p.source, fn.Args[1].Binding.Loc)
@@ -2768,7 +2807,7 @@ func (p *parser) parseProperty(startLoc logger.Loc, kind js_ast.PropertyKind, op
 				suffix = "_fn"
 			}
 			name := p.loadNameFromRef(private.Ref)
-			if name == "#constructor" {
+			if name == "#constructor" && !p.estTSFlavor() {
 				p.log.AddError(&p.tracker, keyRange, fmt.Sprintf("Invalid method name %q", name))
 			}
 			private.Ref = p.declareSymbol(declare, key.Loc, name)
@@ -2864,7 +2903,9 @@ func (p *parser) parsePropertyBinding() js_ast.PropertyBinding {
 			// Forbid invalid identifiers
 			if (p.fnOrArrowDataParse.await != allowIdent && name.String == "await") ||
 				(p.fnOrArrowDataParse.yield != allowIdent && name.String == "yield") {
-				p.log.AddError(&p.tracker, nameRange, fmt.Sprintf("Cannot use %q as an identifier here:", name.String))
+				if !p.estTSFlavor() {
+					p.log.AddError(&p.tracker, nameRange, fmt.Sprintf("Cannot use %q as an identifier here:", name.String))
+				}
 			}
 
 			ref := p.storeNameInRef(name)
@@ -3096,7 +3137,8 @@ func (p *parser) parseAsyncPrefixExpr(asyncRange logger.Range, level js_ast.L, f
 					isArrowFn = p.checkForArrowAfterTheCurrentToken()
 
 					// Do not allow "for (async of []) ;" but do allow "for await (async of []) ;"
-					if !isArrowFn && (flags&exprFlagForAwaitLoopInit) == 0 && p.lexer.Raw() == "of" {
+					// TypeScript reports "for (async of" in its checker
+					if !isArrowFn && (flags&exprFlagForAwaitLoopInit) == 0 && p.lexer.Raw() == "of" && !p.estTSFlavor() {
 						r := logger.Range{Loc: asyncRange.Loc, Len: p.lexer.Range().End() - asyncRange.Loc.Start}
 						p.log.AddError(&p.tracker, r, "For loop initializers cannot start with \"async of\"")
 						panic(js_lexer.LexerPanic{})
@@ -3350,6 +3392,9 @@ func (p *parser) parseParenExpr(loc logger.Loc, level js_ast.L, opts parenExprOp
 			}
 			binding, initializerOrNil, log := p.convertExprToBindingAndInitializer(item, invalidLog, isSpread)
 			invalidLog = log
+			if isSpread && p.estTSFlavor() {
+				p.estMarkRestParam(binding)
+			}
 			args = append(args, js_ast.Arg{Binding: binding, DefaultOrNil: initializerOrNil})
 		}
 
@@ -3388,7 +3433,7 @@ func (p *parser) parseParenExpr(loc logger.Loc, level js_ast.L, opts parenExprOp
 		// Arrow function parsing may be forced if this parenthesized expression
 		// was prefixed by a TypeScript type parameter list such as "<T,>()"
 		if isArrowFn || opts.forceArrowFn {
-			if commaAfterSpread.Start != 0 {
+			if commaAfterSpread.Start != 0 && !p.estTSFlavor() {
 				p.log.AddError(&p.tracker, logger.Range{Loc: commaAfterSpread, Len: 1}, "Unexpected \",\" after rest pattern")
 			}
 			p.logArrowArgErrors(&arrowArgErrors)
@@ -3413,7 +3458,9 @@ func (p *parser) parseParenExpr(loc logger.Loc, level js_ast.L, opts parenExprOp
 				await:         await,
 			})
 			arrow.IsAsync = isAsync
-			arrow.HasRestArg = spreadRange.Len > 0
+			// The typescript-estree flavor records each rest parameter, which
+			// need not be last
+			arrow.HasRestArg = spreadRange.Len > 0 && !p.estTSFlavor()
 			if p.est != nil && (opts.estTypeParams != nil || estReturnType != nil) {
 				p.est.arrows[arrow] = &estFn{typeParams: opts.estTypeParams, returnType: estReturnType, start: -1}
 			}
@@ -3486,7 +3533,7 @@ func (p *parser) convertExprToBindingAndInitializer(
 	binding, invalidLog := p.convertExprToBinding(expr, invalidLog)
 	if initializerOrNil.Data != nil {
 		equalsRange := p.source.RangeOfOperatorBefore(initializerOrNil.Loc, "=")
-		if isSpread {
+		if isSpread && !p.estTSFlavor() {
 			p.log.AddError(&p.tracker, equalsRange, "A rest argument cannot have a default initializer")
 		} else {
 			invalidLog.syntaxFeatures = append(invalidLog.syntaxFeatures, syntaxFeature{
@@ -3517,6 +3564,16 @@ func (p *parser) convertExprToBindingImpl(expr js_ast.Expr, invalidLog invalidLo
 
 	case *js_ast.EIdentifier:
 		return js_ast.Binding{Loc: expr.Loc, Data: &js_ast.BIdentifier{Ref: e.Ref}}, invalidLog
+
+	case *js_ast.EThis:
+		if p.estTSFlavor() {
+			// TypeScript parses "this" as a parameter name of an arrow function
+			// and reports it in its checker
+			ref := p.storeNameInRef(js_lexer.MaybeSubstring{String: "this"})
+			return js_ast.Binding{Loc: expr.Loc, Data: &js_ast.BIdentifier{Ref: ref}}, invalidLog
+		}
+		invalidLog.invalidTokens = append(invalidLog.invalidTokens, logger.Range{Loc: expr.Loc})
+		return js_ast.Binding{}, invalidLog
 
 	case *js_ast.EArray:
 		if e.CommaAfterSpread.Start != 0 {
@@ -3619,15 +3676,25 @@ func (p *parser) parsePrefix(level js_ast.L, errors *deferredErrors, flags exprF
 
 		switch p.lexer.Token {
 		case js_lexer.TOpenParen:
-			// @babel/eslint-parser sets allowSuperOutsideMethod
-			if level < js_ast.LCall && (p.fnOrArrowDataParse.allowSuperCall || p.estBabel()) {
+			// @babel/eslint-parser sets allowSuperOutsideMethod, and TypeScript
+			// reports a misplaced "super" in its checker
+			if level < js_ast.LCall && (p.fnOrArrowDataParse.allowSuperCall || p.estBabel() || p.estTSFlavor()) {
+				return js_ast.Expr{Loc: loc, Data: js_ast.ESuperShared}
+			}
+			if level == js_ast.LMember && (p.estBabel() || p.estTSFlavor()) {
+				// Babel and TypeScript parse "new super()"; TypeScript reports it
+				// in its checker
 				return js_ast.Expr{Loc: loc, Data: js_ast.ESuperShared}
 			}
 
 		case js_lexer.TDot, js_lexer.TOpenBracket:
-			if p.fnOrArrowDataParse.allowSuperProperty || p.estBabel() {
+			if p.fnOrArrowDataParse.allowSuperProperty || p.estBabel() || p.estTSFlavor() {
 				return js_ast.Expr{Loc: loc, Data: js_ast.ESuperShared}
 			}
+		}
+		if level == js_ast.LMember && p.estTSFlavor() {
+			// TypeScript parses "new super" without arguments too
+			return js_ast.Expr{Loc: loc, Data: js_ast.ESuperShared}
 		}
 
 		p.log.AddError(&p.tracker, superRange, "Unexpected \"super\"")
@@ -3684,7 +3751,10 @@ func (p *parser) parsePrefix(level js_ast.L, errors *deferredErrors, flags exprF
 		return js_ast.Expr{Loc: loc, Data: js_ast.EThisShared}
 
 	case js_lexer.TPrivateIdentifier:
-		if !p.allowIn || level >= js_ast.LCompare {
+		// TypeScript parses a private name as an expression anywhere and
+		// reports it in its checker; typescript-estree rejects it as an
+		// operand other than the left side of "in"
+		if (!p.allowIn || level >= js_ast.LCompare) && !p.estTSFlavor() {
 			p.lexer.Unexpected()
 		}
 
@@ -3692,7 +3762,7 @@ func (p *parser) parsePrefix(level js_ast.L, errors *deferredErrors, flags exprF
 		p.lexer.Next()
 
 		// Check for "#foo in bar"
-		if p.lexer.Token != js_lexer.TIn {
+		if p.lexer.Token != js_lexer.TIn && !p.estTSFlavor() {
 			p.lexer.Expected(js_lexer.TIn)
 		}
 
@@ -3720,6 +3790,12 @@ func (p *parser) parsePrefix(level js_ast.L, errors *deferredErrors, flags exprF
 			}
 
 		case "await":
+			if p.estTSFlavor() && raw == "await" && p.fnOrArrowDataParse.await != allowExpr && p.estNextIsIdentifierOrLiteralOnSameLine() {
+				// TypeScript parses "await" followed by an operand as an await
+				// expression in any context and reports the error in its checker
+				value := p.parseExpr(js_ast.LPrefix)
+				return js_ast.Expr{Loc: loc, Data: &js_ast.EAwait{Value: value}}
+			}
 			switch p.fnOrArrowDataParse.await {
 			case forbidAll:
 				p.log.AddError(&p.tracker, nameRange, "The keyword \"await\" cannot be used here:")
@@ -3748,6 +3824,14 @@ func (p *parser) parsePrefix(level js_ast.L, errors *deferredErrors, flags exprF
 			}
 
 		case "yield":
+			if p.estTSFlavor() && raw == "yield" && p.fnOrArrowDataParse.yield != allowExpr &&
+				(p.fnOrArrowDataParse.yield == forbidAll || p.estNextIsIdentifierOrLiteralOnSameLine()) {
+				// TypeScript parses "yield" followed by an operand as a yield
+				// expression in any context, and "yield" in the parameters of a
+				// generator as a yield expression, and reports the error in its
+				// checker
+				return p.parseYieldExpr(loc)
+			}
 			switch p.fnOrArrowDataParse.yield {
 			case forbidAll:
 				p.log.AddError(&p.tracker, nameRange, "The keyword \"yield\" cannot be used here:")
@@ -3859,7 +3943,7 @@ func (p *parser) parsePrefix(level js_ast.L, errors *deferredErrors, flags exprF
 		if p.lexer.Token == js_lexer.TAsteriskAsterisk {
 			p.lexer.Unexpected()
 		}
-		if index, ok := value.Data.(*js_ast.EIndex); ok {
+		if index, ok := value.Data.(*js_ast.EIndex); ok && !p.estTSFlavor() {
 			if private, ok := index.Index.Data.(*js_ast.EPrivateIdentifier); ok {
 				name := p.loadNameFromRef(private.Ref)
 				r := logger.Range{Loc: index.Index.Loc, Len: int32(len(name))}
@@ -3930,7 +4014,9 @@ func (p *parser) parsePrefix(level js_ast.L, errors *deferredErrors, flags exprF
 		// Special-case the weird "new.target" expression here
 		if p.lexer.Token == js_lexer.TDot {
 			p.lexer.Next()
-			if p.lexer.Token != js_lexer.TIdentifier || p.lexer.Raw() != "target" {
+			// TypeScript parses "new." followed by any name and reports a name
+			// other than "target" in its checker
+			if p.lexer.Token != js_lexer.TIdentifier || (p.lexer.Raw() != "target" && !p.estTSFlavor()) {
 				p.lexer.Unexpected()
 			}
 			r := logger.Range{Loc: loc, Len: p.lexer.Range().End() - loc.Start}
@@ -3944,6 +4030,14 @@ func (p *parser) parsePrefix(level js_ast.L, errors *deferredErrors, flags exprF
 		if p.est != nil {
 			estTypeArgs = p.est.pendingTypeArgs
 			p.est.pendingTypeArgs = nil
+			if inst, ok := target.Data.(*js_ast.ETSExpr); ok && inst.Kind == js_ast.TSExprInstantiation && estTypeArgs == nil {
+				// "new C<T>" without arguments: the type arguments belong to the
+				// "new" expression, as in TypeScript
+				if _, parenthesized := p.est.parens[target.Data]; !parenthesized {
+					estTypeArgs, _ = inst.Type.(estreeast.Node)
+					target = inst.Value
+				}
+			}
 		}
 		args := []js_ast.Expr{}
 		var closeParenLoc logger.Loc
@@ -4298,13 +4392,32 @@ func (p *parser) parseImportExpr(loc logger.Loc, level js_ast.L) js_ast.Expr {
 		} else if p.lexer.IsContextualKeyword("defer") {
 			p.markSyntaxFeature(compat.ImportDefer, p.lexer.Range())
 			p.estBabelRejectPlugin(p.lexer.Range(), "deferredImportEvaluation")
+			p.estEspreeReject(p.lexer.Range())
 			phase = ast.DeferPhase
 			p.lexer.Next()
+			if p.estTSFlavor() && p.lexer.Token != js_lexer.TOpenParen {
+				p.log.AddError(&p.tracker, logger.Range{Loc: loc, Len: 12},
+					"'import.defer' is only valid when called. Use 'import.defer()' instead.")
+				panic(js_lexer.LexerPanic{})
+			}
 		} else if p.lexer.IsContextualKeyword("source") {
 			p.markSyntaxFeature(compat.ImportSource, p.lexer.Range())
 			p.estBabelRejectPlugin(p.lexer.Range(), "sourcePhaseImports")
+			p.estEspreeReject(p.lexer.Range())
+			if p.estTSFlavor() {
+				p.log.AddError(&p.tracker, logger.Range{Loc: loc, Len: p.lexer.Range().End() - loc.Start},
+					"'source' is not a valid meta-property for keyword 'import'.")
+			}
 			phase = ast.SourcePhase
 			p.lexer.Next()
+		} else if p.estTSFlavor() && p.lexer.Token == js_lexer.TIdentifier {
+			// TypeScript parses "import." followed by any name as a meta
+			// property, and typescript-estree rejects a name other than "meta"
+			// and "defer"
+			r := logger.Range{Loc: loc, Len: p.lexer.Range().End() - loc.Start}
+			p.log.AddError(&p.tracker, r, fmt.Sprintf("'%s' is not a valid meta-property for keyword 'import'.", p.lexer.Identifier.String))
+			p.lexer.Next()
+			return js_ast.Expr{Loc: loc, Data: &js_ast.EImportMeta{RangeLen: r.Len}}
 		} else {
 			p.lexer.Unexpected()
 		}
@@ -4554,6 +4667,12 @@ func (p *parser) parseSuffixImpl(left js_ast.Expr, level js_ast.L, errors *defer
 					estTypeArgs = p.tsTypeArgumentsOpt(false)
 				} else {
 					p.skipTypeScriptTypeArguments(skipTypeScriptTypeArgumentsOpts{})
+				}
+				if p.estTSFlavor() && (p.lexer.Token == js_lexer.TNoSubstitutionTemplateLiteral || p.lexer.Token == js_lexer.TTemplateHead) {
+					// TypeScript parses "a?.<T>`x`" as the tagged template "a<T>`x`"
+					// and reports it in its checker
+					p.est.pendingTypeArgs = estTypeArgs
+					continue
 				}
 				if p.lexer.Token != js_lexer.TOpenParen {
 					p.lexer.Expected(js_lexer.TOpenParen)
@@ -4994,7 +5113,13 @@ func (p *parser) parseSuffixImpl(left js_ast.Expr, level js_ast.L, errors *defer
 				return left
 			}
 			p.lexer.Next()
-			left = js_ast.Expr{Loc: left.Loc, Data: &js_ast.EBinary{Op: js_ast.BinOpNullishCoalescing, Left: left, Right: p.parseExpr(js_ast.LNullishCoalescing)}}
+			rightLevel := js_ast.LNullishCoalescing
+			if p.estTSFlavor() {
+				// TypeScript gives "??" the precedence of "||" and reports
+				// mixing them without parentheses in its checker
+				rightLevel = js_ast.LLogicalOr
+			}
+			left = js_ast.Expr{Loc: left.Loc, Data: &js_ast.EBinary{Op: js_ast.BinOpNullishCoalescing, Left: left, Right: p.parseExpr(rightLevel)}}
 
 		case js_lexer.TQuestionQuestionEquals:
 			if level >= js_ast.LAssign {
@@ -5018,7 +5143,7 @@ func (p *parser) parseSuffixImpl(left js_ast.Expr, level js_ast.L, errors *defer
 			left = js_ast.Expr{Loc: left.Loc, Data: &js_ast.EBinary{Op: js_ast.BinOpLogicalOr, Left: left, Right: right}}
 
 			// Prevent "||" inside "??" from the left
-			if level < js_ast.LNullishCoalescing {
+			if level < js_ast.LNullishCoalescing && !p.estTSFlavor() {
 				if p.est != nil {
 					p.estNoteExpr(left, estStart, p.estPrevEnd())
 				}
@@ -5049,7 +5174,7 @@ func (p *parser) parseSuffixImpl(left js_ast.Expr, level js_ast.L, errors *defer
 			left = js_ast.Expr{Loc: left.Loc, Data: &js_ast.EBinary{Op: js_ast.BinOpLogicalAnd, Left: left, Right: p.parseExpr(js_ast.LLogicalAnd)}}
 
 			// Prevent "&&" inside "??" from the left
-			if level < js_ast.LNullishCoalescing {
+			if level < js_ast.LNullishCoalescing && !p.estTSFlavor() {
 				if p.est != nil {
 					p.estNoteExpr(left, estStart, p.estPrevEnd())
 				}
@@ -5227,7 +5352,9 @@ func (p *parser) parseExprOrLetOrUsingStmt(opts parseStmtOpts) (js_ast.Expr, js_
 		raw := p.lexer.Raw()
 		couldBeLet = raw == "let"
 		couldBeUsing = raw == "using"
-		couldBeAwaitUsing = raw == "await" && p.fnOrArrowDataParse.await == allowExpr
+		// TypeScript parses "await using" outside async functions and reports
+		// it in its checker
+		couldBeAwaitUsing = raw == "await" && (p.fnOrArrowDataParse.await == allowExpr || (p.estTSFlavor() && p.estNextIsUsing()))
 	}
 
 	if !couldBeLet && !couldBeUsing && !couldBeAwaitUsing {
@@ -5265,12 +5392,14 @@ func (p *parser) parseExprOrLetOrUsingStmt(opts parseStmtOpts) (js_ast.Expr, js_
 				IsExport: opts.isExport,
 			}}, decls
 		}
-	} else if couldBeUsing && p.lexer.Token == js_lexer.TIdentifier && !p.lexer.HasNewlineBefore && (!opts.isForLoopInit || p.lexer.Raw() != "of") {
+	} else if couldBeUsing && p.lexer.Token == js_lexer.TIdentifier && !p.lexer.HasNewlineBefore && (!opts.isForLoopInit || p.lexer.Raw() != "of" || p.estUsingOfInitializer()) {
 		// Handle a "using" declaration
 		if opts.isCaseBody {
 			p.forbidUsingInSwitch(tokenRange.Loc)
 		} else if opts.lexicalDecl != lexicalDeclAllowAll {
 			p.forbidLexicalDecl(tokenRange.Loc)
+		} else if p.estEspree() && p.est.script && p.currentScope.Parent == nil {
+			p.log.AddError(&p.tracker, tokenRange, "Using declaration cannot appear in the top level when source type is `script`")
 		}
 		opts.isUsingStmt = true
 		decls := p.parseAndDeclareDecls(ast.SymbolConst, opts)
@@ -5416,8 +5545,10 @@ func (p *parser) parseJSXTag() (logger.Range, string, js_ast.Expr) {
 	// The tag is an identifier
 	tagRange, tagName := p.parseJSXNamespacedName()
 
-	// Certain identifiers are strings
-	if strings.ContainsAny(tagName.String, "-:") || (p.lexer.Token != js_lexer.TDot && tagName.String[0] >= 'a' && tagName.String[0] <= 'z') {
+	// Certain identifiers are strings. In ESTree mode a name with dashes may
+	// start a member expression, as acorn-jsx, Babel and TypeScript accept.
+	isMemberStart := p.est != nil && p.lexer.Token == js_lexer.TDot && !strings.Contains(tagName.String, ":")
+	if (strings.ContainsAny(tagName.String, "-:") && !isMemberStart) || (p.lexer.Token != js_lexer.TDot && tagName.String[0] >= 'a' && tagName.String[0] <= 'z') {
 		return tagRange, tagName.String, js_ast.Expr{Loc: loc, Data: &js_ast.EString{Value: helpers.StringToUTF16(tagName.String)}}
 	}
 
@@ -5434,8 +5565,9 @@ func (p *parser) parseJSXTag() (logger.Range, string, js_ast.Expr) {
 		p.lexer.ExpectInsideJSXElement(js_lexer.TIdentifier)
 
 		// Dashes are not allowed in member expression chains
+		// acorn-jsx (espree) and Babel accept them, and TypeScript does not
 		index := strings.IndexByte(member.String, '-')
-		if index >= 0 {
+		if index >= 0 && (p.est == nil || p.estTSFlavor()) {
 			p.log.AddError(&p.tracker, logger.Range{Loc: logger.Loc{Start: memberRange.Loc.Start + int32(index)}},
 				"Unexpected \"-\"")
 			panic(js_lexer.LexerPanic{})
@@ -5535,7 +5667,13 @@ func (p *parser) parseJSXElement(loc logger.Loc) js_ast.Expr {
 						// Use Expect() not ExpectInsideJSXElement() so we can parse expression tokens
 						estValueRange.start = p.lexer.Loc().Start
 						p.lexer.Expect(js_lexer.TOpenBrace)
-						value = p.parseExpr(js_ast.LLowest)
+						if p.estTSFlavor() && p.lexer.Token == js_lexer.TCloseBrace {
+							// TypeScript accepts an empty attribute value and reports it in
+							// its checker
+							value = js_ast.Expr{Loc: p.lexer.Loc(), Data: js_ast.EMissingShared}
+						} else {
+							value = p.parseExpr(js_ast.LLowest)
+						}
 						p.lexer.ExpectInsideJSXElement(js_lexer.TCloseBrace)
 						estValueRange.end = p.estPrevEnd()
 					}
@@ -5851,7 +5989,9 @@ func (p *parser) parseAndDeclareDecls(kind ast.SymbolKind, opts parseStmtOpts) [
 	for {
 		// Forbid "let let" and "const let" but not "var let"
 		if (kind == ast.SymbolOther || kind == ast.SymbolConst) && p.lexer.IsContextualKeyword("let") {
-			p.log.AddError(&p.tracker, p.lexer.Range(), "Cannot use \"let\" as an identifier here:")
+			if !p.estTSFlavor() {
+				p.log.AddError(&p.tracker, p.lexer.Range(), "Cannot use \"let\" as an identifier here:")
+			}
 		}
 
 		var valueOrNil js_ast.Expr
@@ -6016,6 +6156,7 @@ func (p *parser) parseImportClause() ([]js_ast.ClauseItem, bool) {
 		// "import { type as as as } from 'mod'"
 		if p.options.ts.Parse && alias.String == "type" && p.lexer.Token != js_lexer.TComma && p.lexer.Token != js_lexer.TCloseBrace {
 			if p.lexer.IsContextualKeyword("as") {
+				asLoc := p.lexer.Loc()
 				p.lexer.Next()
 				if p.lexer.IsContextualKeyword("as") {
 					originalName = p.lexer.Identifier
@@ -6025,6 +6166,15 @@ func (p *parser) parseImportClause() ([]js_ast.ClauseItem, bool) {
 					if p.lexer.Token == js_lexer.TIdentifier {
 						// "import { type as as as } from 'mod'"
 						// "import { type as as foo } from 'mod'"
+						if p.est != nil {
+							items = append(items, js_ast.ClauseItem{
+								Alias:        "as",
+								AliasLoc:     asLoc,
+								Name:         ast.LocRef{Loc: p.lexer.Loc(), Ref: p.storeNameInRef(p.lexer.Identifier)},
+								OriginalName: p.lexer.Identifier.String,
+							})
+							p.est.clauseTS[asLoc] = &estClause{kind: "type"}
+						}
 						p.lexer.Next()
 					} else {
 						// "import { type as as } from 'mod'"
@@ -6044,7 +6194,9 @@ func (p *parser) parseImportClause() ([]js_ast.ClauseItem, bool) {
 					// Reject forbidden names
 					if isEvalOrArguments(originalName.String) {
 						r := js_lexer.RangeOfIdentifier(p.source, name.Loc)
-						p.log.AddError(&p.tracker, r, fmt.Sprintf("Cannot use %q as an identifier here:", originalName.String))
+						if !p.estTSFlavor() {
+							p.log.AddError(&p.tracker, r, fmt.Sprintf("Cannot use %q as an identifier here:", originalName.String))
+						}
 					}
 
 					items = append(items, js_ast.ClauseItem{
@@ -6053,6 +6205,15 @@ func (p *parser) parseImportClause() ([]js_ast.ClauseItem, bool) {
 						Name:         name,
 						OriginalName: originalName.String,
 					})
+				} else if p.est != nil {
+					// "import { type as } from 'mod'" imports the type "as"
+					items = append(items, js_ast.ClauseItem{
+						Alias:        "as",
+						AliasLoc:     asLoc,
+						Name:         ast.LocRef{Loc: asLoc, Ref: p.storeNameInRef(js_lexer.MaybeSubstring{String: "as"})},
+						OriginalName: "as",
+					})
+					p.est.clauseTS[asLoc] = &estClause{kind: "type"}
 				}
 			} else {
 				isIdentifier := p.lexer.Token == js_lexer.TIdentifier
@@ -6100,7 +6261,9 @@ func (p *parser) parseImportClause() ([]js_ast.ClauseItem, bool) {
 			// Reject forbidden names
 			if isEvalOrArguments(originalName.String) {
 				r := js_lexer.RangeOfIdentifier(p.source, name.Loc)
-				p.log.AddError(&p.tracker, r, fmt.Sprintf("Cannot use %q as an identifier here:", originalName.String))
+				if !p.estTSFlavor() {
+					p.log.AddError(&p.tracker, r, fmt.Sprintf("Cannot use %q as an identifier here:", originalName.String))
+				}
 			}
 
 			items = append(items, js_ast.ClauseItem{
@@ -6159,8 +6322,19 @@ func (p *parser) parseExportClause() ([]js_ast.ClauseItem, bool) {
 
 		if p.options.ts.Parse && alias.String == "type" && p.lexer.Token != js_lexer.TComma && p.lexer.Token != js_lexer.TCloseBrace {
 			if p.lexer.IsContextualKeyword("as") {
+				asLoc := p.lexer.Loc()
+				asName := ast.LocRef{Loc: asLoc, Ref: p.storeNameInRef(p.lexer.Identifier)}
 				p.lexer.Next()
-				if p.lexer.IsContextualKeyword("as") {
+				if p.est != nil && (p.lexer.Token == js_lexer.TComma || p.lexer.Token == js_lexer.TCloseBrace) {
+					// "export { type as }" exports the type "as"
+					items = append(items, js_ast.ClauseItem{
+						Alias:        "as",
+						AliasLoc:     asLoc,
+						Name:         asName,
+						OriginalName: "as",
+					})
+					p.est.clauseTS[asLoc] = &estClause{kind: "type"}
+				} else if p.lexer.IsContextualKeyword("as") {
 					alias = p.parseClauseAlias("export")
 					aliasLoc = p.lexer.Loc()
 					p.lexer.Next()
@@ -6169,7 +6343,17 @@ func (p *parser) parseExportClause() ([]js_ast.ClauseItem, bool) {
 						// "export { type as as as }"
 						// "export { type as as foo }"
 						// "export { type as as 'foo' }"
-						p.parseClauseAlias("export")
+						exportedLoc := p.lexer.Loc()
+						exported := p.parseClauseAlias("export")
+						if p.est != nil {
+							items = append(items, js_ast.ClauseItem{
+								Alias:        exported.String,
+								AliasLoc:     exportedLoc,
+								Name:         asName,
+								OriginalName: "as",
+							})
+							p.est.clauseTS[asLoc] = &estClause{kind: "type"}
+						}
 						p.lexer.Next()
 					} else {
 						// "export { type as as }"
@@ -6273,7 +6457,9 @@ func (p *parser) parseExportClause() ([]js_ast.ClauseItem, bool) {
 
 	// Throw an error here if we found a keyword earlier and this isn't an
 	// "export from" statement after all
-	if firstNonIdentifierLoc.Start != 0 && !p.lexer.IsContextualKeyword("from") {
+	if firstNonIdentifierLoc.Start != 0 && !p.lexer.IsContextualKeyword("from") &&
+		!(p.estTSFlavor() && p.source.Contents[firstNonIdentifierLoc.Start] != '"' && p.source.Contents[firstNonIdentifierLoc.Start] != '\'') {
+		// TypeScript reports a keyword here in its checker
 		r := js_lexer.RangeOfIdentifier(p.source, firstNonIdentifierLoc)
 		p.log.AddError(&p.tracker, r, fmt.Sprintf("Expected identifier but found %q", p.source.TextForRange(r)))
 		panic(js_lexer.LexerPanic{})
@@ -6306,7 +6492,9 @@ func (p *parser) parseBindingImpl(opts parseBindingOpts) js_ast.Binding {
 		// Forbid invalid identifiers
 		if (p.fnOrArrowDataParse.await != allowIdent && name.String == "await") ||
 			(p.fnOrArrowDataParse.yield != allowIdent && name.String == "yield") {
-			p.log.AddError(&p.tracker, p.lexer.Range(), fmt.Sprintf("Cannot use %q as an identifier here:", name.String))
+			if !p.estTSFlavor() {
+				p.log.AddError(&p.tracker, p.lexer.Range(), fmt.Sprintf("Cannot use %q as an identifier here:", name.String))
+			}
 		}
 
 		ref := p.storeNameInRef(name)
@@ -6362,8 +6550,9 @@ func (p *parser) parseBindingImpl(opts parseBindingOpts) js_ast.Binding {
 					Loc:               itemLoc,
 				})
 
-				// Commas after spread elements are not allowed
-				if hasSpread && p.lexer.Token == js_lexer.TComma {
+				// Commas after spread elements are not allowed. TypeScript
+				// accepts a trailing comma and reports it in its checker.
+				if hasSpread && p.lexer.Token == js_lexer.TComma && !(p.estTSFlavor() && p.estCommaBefore(js_lexer.TCloseBracket)) {
 					p.log.AddError(&p.tracker, p.lexer.Range(), "Unexpected \",\" after rest pattern")
 					panic(js_lexer.LexerPanic{})
 				}
@@ -6413,8 +6602,9 @@ func (p *parser) parseBindingImpl(opts parseBindingOpts) js_ast.Binding {
 			property := p.parsePropertyBinding()
 			properties = append(properties, property)
 
-			// Commas after spread elements are not allowed
-			if property.IsSpread && p.lexer.Token == js_lexer.TComma {
+			// Commas after spread elements are not allowed. TypeScript accepts
+			// a trailing comma and reports it in its checker.
+			if property.IsSpread && p.lexer.Token == js_lexer.TComma && !(p.estTSFlavor() && p.estCommaBefore(js_lexer.TCloseBrace)) {
 				p.log.AddError(&p.tracker, p.lexer.Range(), "Unexpected \",\" after rest pattern")
 				panic(js_lexer.LexerPanic{})
 			}
@@ -6487,7 +6677,8 @@ func (p *parser) parseFn(
 		// Skip over "this" type annotations
 		if p.options.ts.Parse && p.lexer.Token == js_lexer.TThis {
 			if p.est != nil {
-				p.estFnAt(fn.OpenParenLoc).thisParam = p.tsParam()
+				info := p.estFnAt(fn.OpenParenLoc)
+				info.thisParams = append(info.thisParams, estThisParam{index: len(fn.Args), node: p.tsParam()})
 			} else {
 				p.lexer.Next()
 				if p.lexer.Token == js_lexer.TColon {
@@ -6560,10 +6751,14 @@ func (p *parser) parseFn(
 			p.fnOrArrowDataParse.needsAsyncLoc = oldNeedsAsyncLoc
 		}
 
-		if !fn.HasRestArg && p.lexer.Token == js_lexer.TDotDotDot {
+		isRestArg := false
+		if (!fn.HasRestArg || p.estTSFlavor()) && p.lexer.Token == js_lexer.TDotDotDot {
 			p.markSyntaxFeature(compat.RestArgument, p.lexer.Range())
 			p.lexer.Next()
 			fn.HasRestArg = true
+			isRestArg = true
+		} else if p.estTSFlavor() {
+			fn.HasRestArg = false
 		}
 
 		isTypeScriptCtorField := false
@@ -6639,7 +6834,13 @@ func (p *parser) parseFn(
 		p.declareBinding(ast.SymbolHoisted, arg, parseStmtOpts{})
 
 		var defaultValueOrNil js_ast.Expr
-		if !fn.HasRestArg && p.lexer.Token == js_lexer.TEquals {
+		if isRestArg && p.estTSFlavor() {
+			// TypeScript accepts a rest parameter that is not last, a comma
+			// after it and an initializer, which typescript-estree leaves out,
+			// and reports them in its checker
+			p.estMarkRestParam(arg)
+		}
+		if (!fn.HasRestArg || p.estTSFlavor()) && p.lexer.Token == js_lexer.TEquals {
 			p.markSyntaxFeature(compat.DefaultArgument, p.lexer.Range())
 			p.lexer.Next()
 			defaultValueOrNil = p.parseExpr(js_ast.LComma)
@@ -6657,7 +6858,7 @@ func (p *parser) parseFn(
 		if p.lexer.Token != js_lexer.TComma {
 			break
 		}
-		if fn.HasRestArg {
+		if fn.HasRestArg && !p.estTSFlavor() {
 			// JavaScript does not allow a comma after a rest argument
 			if data.isTypeScriptDeclare {
 				// TypeScript does allow a comma after a rest argument in a "declare" context
@@ -6715,8 +6916,11 @@ const (
 
 func (p *parser) validateFunctionName(fn js_ast.Fn, kind fnKind) {
 	// Prevent the function name from being the same as a function-specific keyword
-	if fn.Name != nil {
-		if fn.IsAsync && p.symbols[fn.Name.Ref.InnerIndex].OriginalName == "await" {
+	if fn.Name != nil && !p.estTSFlavor() {
+		// The name of an async function declaration belongs to the enclosing
+		// scope, where espree accepts "await" in a script; the check of the
+		// ESTree reports it in a module
+		if fn.IsAsync && p.symbols[fn.Name.Ref.InnerIndex].OriginalName == "await" && !(p.est != nil && kind != fnExpr) {
 			p.log.AddError(&p.tracker, js_lexer.RangeOfIdentifier(p.source, fn.Name.Loc),
 				"An async function cannot be named \"await\"")
 		} else if fn.IsGenerator && p.symbols[fn.Name.Ref.InnerIndex].OriginalName == "yield" && kind == fnExpr {
@@ -6749,7 +6953,9 @@ func (p *parser) parseClassStmt(loc logger.Loc, opts parseStmtOpts) js_ast.Stmt 
 		nameText := p.lexer.Identifier.String
 		p.lexer.Expect(js_lexer.TIdentifier)
 		if p.fnOrArrowDataParse.await != allowIdent && nameText == "await" {
-			p.log.AddError(&p.tracker, js_lexer.RangeOfIdentifier(p.source, nameLoc), "Cannot use \"await\" as an identifier here:")
+			if !p.estTSFlavor() {
+				p.log.AddError(&p.tracker, js_lexer.RangeOfIdentifier(p.source, nameLoc), "Cannot use \"await\" as an identifier here:")
+			}
 		}
 		name = &ast.LocRef{Loc: nameLoc, Ref: ast.InvalidRef}
 		if !opts.isTypeScriptDeclare {
@@ -6813,7 +7019,9 @@ func (p *parser) parseClassExpr(decorators []js_ast.Decorator) js_ast.Expr {
 	if p.lexer.Token == js_lexer.TIdentifier {
 		if nameText := p.lexer.Identifier.String; !p.options.ts.Parse || nameText != "implements" {
 			if p.fnOrArrowDataParse.await != allowIdent && nameText == "await" {
-				p.log.AddError(&p.tracker, p.lexer.Range(), "Cannot use \"await\" as an identifier here:")
+				if !p.estTSFlavor() {
+					p.log.AddError(&p.tracker, p.lexer.Range(), "Cannot use \"await\" as an identifier here:")
+				}
 			}
 			name = &ast.LocRef{Loc: p.lexer.Loc(), Ref: p.newSymbol(ast.SymbolOther, nameText)}
 			p.lexer.Next()
@@ -6944,7 +7152,7 @@ func (p *parser) parseClass(classKeyword logger.Range, name *ast.LocRef, classOp
 				}
 				if property.Kind.IsMethodDefinition() && !property.Flags.Has(js_ast.PropertyIsStatic) && !property.Flags.Has(js_ast.PropertyIsComputed) &&
 					!(p.est != nil && estIsBodilessMethod(property)) {
-					if hasConstructor {
+					if hasConstructor && !p.estTSFlavor() {
 						p.log.AddError(&p.tracker, js_lexer.RangeOfIdentifier(p.source, property.Key.Loc),
 							"Classes cannot contain more than one constructor")
 					}
@@ -7048,6 +7256,7 @@ func (p *parser) parsePath() (logger.Range, string, *ast.ImportAssertOrWith, ast
 		if p.lexer.Token != js_lexer.TWith {
 			keyword = ast.AssertKeyword
 			p.estBabelRejectPlugin(p.lexer.Range(), "deprecatedImportAssert")
+			p.estEspreeReject(p.lexer.Range())
 		}
 		keywordLoc := p.saveExprCommentsHere()
 		p.lexer.Next()
@@ -7070,7 +7279,8 @@ func (p *parser) parsePath() (logger.Range, string, *ast.ImportAssertOrWith, ast
 			} else {
 				p.lexer.Expect(js_lexer.TIdentifier)
 			}
-			if prevRange, ok := duplicates[keyText]; ok {
+			if prevRange, ok := duplicates[keyText]; ok && !p.estTSFlavor() {
+				// TypeScript reports this in its checker
 				what := "attribute"
 				if keyword == ast.AssertKeyword {
 					what = "assertion"
@@ -7190,7 +7400,9 @@ func (p *parser) parseFnStmtImpl(loc logger.Loc, opts parseStmtOpts, isAsync boo
 		nameLoc := p.lexer.Loc()
 		nameText = p.lexer.Identifier.String
 		if !isAsync && p.fnOrArrowDataParse.await != allowIdent && nameText == "await" {
-			p.log.AddError(&p.tracker, js_lexer.RangeOfIdentifier(p.source, nameLoc), "Cannot use \"await\" as an identifier here:")
+			if !p.estTSFlavor() {
+				p.log.AddError(&p.tracker, js_lexer.RangeOfIdentifier(p.source, nameLoc), "Cannot use \"await\" as an identifier here:")
+			}
 		}
 		p.lexer.Expect(js_lexer.TIdentifier)
 		name = &ast.LocRef{Loc: nameLoc, Ref: ast.InvalidRef}
@@ -7298,6 +7510,11 @@ const (
 )
 
 func (p *parser) parseDecorators(decoratorScope *js_ast.Scope, classKeyword logger.Range, context decoratorContextFlags) (decorators []js_ast.Decorator) {
+	if p.lexer.Token == js_lexer.TAt && p.estEspree() {
+		// espree does not support decorators
+		p.lexer.Unexpected()
+	}
+
 	// The ESTree mode accepts decorators wherever TypeScript's parser does
 	if p.lexer.Token == js_lexer.TAt && p.est == nil {
 		if p.options.ts.Parse {
@@ -7387,7 +7604,9 @@ func (p *parser) parseDecorator() js_ast.Expr {
 	// Forbid invalid identifiers
 	if (p.fnOrArrowDataParse.await != allowIdent && name.String == "await") ||
 		(p.fnOrArrowDataParse.yield != allowIdent && name.String == "yield") {
-		p.log.AddError(&p.tracker, nameRange, fmt.Sprintf("Cannot use %q as an identifier here:", name.String))
+		if !p.estTSFlavor() {
+			p.log.AddError(&p.tracker, nameRange, fmt.Sprintf("Cannot use %q as an identifier here:", name.String))
+		}
 	}
 
 	memberExpr := js_ast.Expr{Loc: nameRange.Loc, Data: &js_ast.EIdentifier{Ref: p.storeNameInRef(name)}}
@@ -7531,15 +7750,29 @@ func (p *parser) parseStmtImpl(opts parseStmtOpts) js_ast.Stmt {
 	// Do not attach any leading comments to the next expression
 	p.lexer.CommentsBeforeToken = p.lexer.CommentsBeforeToken[:0]
 
+	if p.estTSFlavor() && (p.lexer.Token == js_lexer.TExport || p.lexer.Token == js_lexer.TIdentifier) {
+		if stmt, ok := p.estModifierSoup(loc, opts); ok {
+			return stmt
+		}
+	}
+
 	switch p.lexer.Token {
 	case js_lexer.TSemicolon:
 		p.lexer.Next()
 		return js_ast.Stmt{Loc: loc, Data: js_ast.SEmptyShared}
 
 	case js_lexer.TExport:
+		if p.estTSFlavor() && !opts.isModuleScope && !opts.isNamespaceScope {
+			// TypeScript parses import and export declarations in any statement
+			// position and reports them in its checker
+			opts.isModuleScope = true
+		}
 		previousExportKeyword := p.esmExportKeyword
 		if opts.isModuleScope {
-			p.esmExportKeyword = p.lexer.Range()
+			if p.est == nil || p.esmExportKeyword.Len == 0 {
+				// ESTree mode reports the first export statement in a script
+				p.esmExportKeyword = p.lexer.Range()
+			}
 		} else if !opts.isNamespaceScope {
 			p.lexer.Unexpected()
 		}
@@ -7569,6 +7802,13 @@ func (p *parser) parseStmtImpl(opts parseStmtOpts) js_ast.Stmt {
 
 		case js_lexer.TIdentifier:
 			if p.lexer.IsContextualKeyword("let") {
+				opts.isExport = true
+				return p.parseStmt(opts)
+			}
+
+			if p.estTSFlavor() && (p.lexer.IsContextualKeyword("using") || (p.lexer.IsContextualKeyword("await") && p.estNextIsUsing())) {
+				// TypeScript parses exported using declarations and reports them
+				// in its checker
 				opts.isExport = true
 				return p.parseStmt(opts)
 			}
@@ -7645,7 +7885,7 @@ func (p *parser) parseStmtImpl(opts parseStmtOpts) js_ast.Stmt {
 			return js_ast.Stmt{}
 
 		case js_lexer.TDefault:
-			if !opts.isModuleScope && (!opts.isNamespaceScope || !opts.isTypeScriptDeclare) {
+			if !opts.isModuleScope && (!opts.isNamespaceScope || !opts.isTypeScriptDeclare) && !(opts.isNamespaceScope && p.estTSFlavor()) {
 				p.lexer.Unexpected()
 			}
 
@@ -7781,7 +8021,7 @@ func (p *parser) parseStmtImpl(opts parseStmtOpts) js_ast.Stmt {
 				DefaultName: defaultName, Value: js_ast.Stmt{Loc: loc, Data: &js_ast.SExpr{Value: expr}}}}
 
 		case js_lexer.TAsterisk:
-			if !opts.isModuleScope && (!opts.isNamespaceScope || !opts.isTypeScriptDeclare) {
+			if !opts.isModuleScope && (!opts.isNamespaceScope || !opts.isTypeScriptDeclare) && !(opts.isNamespaceScope && p.estTSFlavor()) {
 				p.lexer.Unexpected()
 			}
 
@@ -7823,7 +8063,7 @@ func (p *parser) parseStmtImpl(opts parseStmtOpts) js_ast.Stmt {
 			}}
 
 		case js_lexer.TOpenBrace:
-			if !opts.isModuleScope && (!opts.isNamespaceScope || (!opts.isTypeScriptDeclare && p.est == nil)) {
+			if !opts.isModuleScope && (!opts.isNamespaceScope || (!opts.isTypeScriptDeclare && p.est == nil)) && !(opts.isNamespaceScope && p.estTSFlavor()) {
 				p.lexer.Unexpected()
 			}
 
@@ -8244,7 +8484,9 @@ func (p *parser) parseStmtImpl(opts parseStmtOpts) js_ast.Stmt {
 		var awaitRange logger.Range
 		if p.lexer.IsContextualKeyword("await") {
 			awaitRange = p.lexer.Range()
-			if p.fnOrArrowDataParse.await != allowExpr {
+			if p.fnOrArrowDataParse.await != allowExpr && p.estTSFlavor() {
+				// TypeScript reports this in its checker
+			} else if p.fnOrArrowDataParse.await != allowExpr {
 				p.log.AddError(&p.tracker, awaitRange, "Cannot use \"await\" outside an async function")
 				awaitRange = logger.Range{}
 			} else {
@@ -8388,8 +8630,16 @@ func (p *parser) parseStmtImpl(opts parseStmtOpts) js_ast.Stmt {
 		}}
 
 	case js_lexer.TImport:
+		if p.estTSFlavor() && !opts.isModuleScope && !opts.isNamespaceScope {
+			// TypeScript parses import declarations in any statement position
+			// and reports them in its checker
+			opts.isModuleScope = true
+		}
 		previousImportStatementKeyword := p.esmImportStatementKeyword
-		p.esmImportStatementKeyword = p.lexer.Range()
+		if p.est == nil || p.esmImportStatementKeyword.Len == 0 {
+			// ESTree mode reports the first import statement in a script
+			p.esmImportStatementKeyword = p.lexer.Range()
+		}
 		p.lexer.Next()
 		stmt := js_ast.SImport{}
 		phase := ast.EvaluationPhase
@@ -8414,7 +8664,7 @@ func (p *parser) parseStmtImpl(opts parseStmtOpts) js_ast.Stmt {
 
 		case js_lexer.TStringLiteral, js_lexer.TNoSubstitutionTemplateLiteral:
 			// "import 'path'"
-			if !opts.isModuleScope && (!opts.isNamespaceScope || !opts.isTypeScriptDeclare) {
+			if !opts.isModuleScope && (!opts.isNamespaceScope || !opts.isTypeScriptDeclare) && !(opts.isNamespaceScope && p.estTSFlavor()) {
 				p.lexer.Unexpected()
 				return js_ast.Stmt{}
 			}
@@ -8423,7 +8673,7 @@ func (p *parser) parseStmtImpl(opts parseStmtOpts) js_ast.Stmt {
 
 		case js_lexer.TAsterisk:
 			// "import * as ns from 'path'"
-			if !opts.isModuleScope && (!opts.isNamespaceScope || !opts.isTypeScriptDeclare) {
+			if !opts.isModuleScope && (!opts.isNamespaceScope || !opts.isTypeScriptDeclare) && !(opts.isNamespaceScope && p.estTSFlavor()) {
 				p.lexer.Unexpected()
 				return js_ast.Stmt{}
 			}
@@ -8438,7 +8688,7 @@ func (p *parser) parseStmtImpl(opts parseStmtOpts) js_ast.Stmt {
 
 		case js_lexer.TOpenBrace:
 			// "import {item1, item2} from 'path'"
-			if !opts.isModuleScope && (!opts.isNamespaceScope || !opts.isTypeScriptDeclare) {
+			if !opts.isModuleScope && (!opts.isNamespaceScope || !opts.isTypeScriptDeclare) && !(opts.isNamespaceScope && p.estTSFlavor()) {
 				p.lexer.Unexpected()
 				return js_ast.Stmt{}
 			}
@@ -8462,10 +8712,25 @@ func (p *parser) parseStmtImpl(opts parseStmtOpts) js_ast.Stmt {
 			isSourceName := p.lexer.Raw() == "source"
 			p.lexer.Next()
 
+			if isDeferName && p.estTSFlavor() {
+				// TypeScript parses deferred default and named imports, and
+				// typescript-estree rejects them
+				deferRange := js_lexer.RangeOfIdentifier(p.source, defaultLoc)
+				if p.lexer.Token == js_lexer.TOpenBrace {
+					p.log.AddError(&p.tracker, deferRange, "Named imports are not allowed in a deferred import.")
+					panic(js_lexer.LexerPanic{})
+				}
+				if p.lexer.Token == js_lexer.TIdentifier && p.lexer.Raw() != "from" {
+					p.log.AddError(&p.tracker, deferRange, "Default imports are not allowed in a deferred import.")
+					panic(js_lexer.LexerPanic{})
+				}
+			}
+
 			if isDeferName && p.lexer.Token == js_lexer.TAsterisk {
 				// "import defer * as foo from 'bar';"
 				p.markSyntaxFeature(compat.ImportDefer, js_lexer.RangeOfIdentifier(p.source, defaultLoc))
 				p.estBabelRejectPlugin(js_lexer.RangeOfIdentifier(p.source, defaultLoc), "deferredImportEvaluation")
+				p.estEspreeReject(p.lexer.Range())
 				phase = ast.DeferPhase
 				p.lexer.Next()
 				p.lexer.ExpectContextualKeyword("as")
@@ -8486,9 +8751,15 @@ func (p *parser) parseStmtImpl(opts parseStmtOpts) js_ast.Stmt {
 						// "import source from from 'foo';"
 						p.markSyntaxFeature(compat.ImportSource, js_lexer.RangeOfIdentifier(p.source, defaultLoc))
 						p.estBabelRejectPlugin(js_lexer.RangeOfIdentifier(p.source, defaultLoc), "sourcePhaseImports")
+						p.estEspreeReject(p.lexer.Range())
 						phase = ast.SourcePhase
 						stmt.DefaultName = &ast.LocRef{Loc: nameLoc, Ref: p.storeNameInRef(nameSubstring)}
 						p.lexer.Next()
+						if p.estTSFlavor() {
+							// TypeScript reads "import source from from" as an import of
+							// "source" from the expression "from"
+							p.log.AddError(&p.tracker, p.lexer.Range(), "';' expected.")
+						}
 					} else {
 						// "import source from 'foo';"
 						stmt.DefaultName = &ast.LocRef{Loc: defaultLoc, Ref: p.storeNameInRef(defaultName)}
@@ -8499,6 +8770,12 @@ func (p *parser) parseStmtImpl(opts parseStmtOpts) js_ast.Stmt {
 				// "import source foo from 'bar';"
 				p.markSyntaxFeature(compat.ImportSource, js_lexer.RangeOfIdentifier(p.source, defaultLoc))
 				p.estBabelRejectPlugin(js_lexer.RangeOfIdentifier(p.source, defaultLoc), "sourcePhaseImports")
+				p.estEspreeReject(p.lexer.Range())
+				if p.estTSFlavor() {
+					// TypeScript does not support source phase imports and reads
+					// "import source x" as the start of an import alias
+					p.log.AddError(&p.tracker, p.lexer.Range(), "'=' expected.")
+				}
 				phase = ast.SourcePhase
 				stmt.DefaultName = &ast.LocRef{Loc: p.lexer.Loc(), Ref: p.storeNameInRef(p.lexer.Identifier)}
 				p.lexer.Next()
@@ -8600,7 +8877,9 @@ func (p *parser) parseStmtImpl(opts parseStmtOpts) js_ast.Stmt {
 				}
 
 				// Parse TypeScript import assignment statements
-				if p.lexer.Token == js_lexer.TEquals || opts.isExport || (opts.isNamespaceScope && !opts.isTypeScriptDeclare) {
+				// TypeScript parses all import forms in a namespace and reports them in
+				// its checker
+				if p.lexer.Token == js_lexer.TEquals || opts.isExport || (opts.isNamespaceScope && !opts.isTypeScriptDeclare && !p.estTSFlavor()) {
 					p.esmImportStatementKeyword = previousImportStatementKeyword // This wasn't an ESM import statement after all
 					return p.parseTypeScriptImportEqualsStmt(loc, opts, stmt.DefaultName.Loc, defaultName.String)
 				}
@@ -8728,7 +9007,8 @@ func (p *parser) parseStmtImpl(opts parseStmtOpts) js_ast.Stmt {
 		return js_ast.Stmt{Loc: loc, Data: &js_ast.SContinue{Label: name}}
 
 	case js_lexer.TReturn:
-		if p.fnOrArrowDataParse.isReturnDisallowed {
+		// TypeScript reports a misplaced "return" in its checker
+		if p.fnOrArrowDataParse.isReturnDisallowed && !p.estTSFlavor() {
 			p.log.AddError(&p.tracker, p.lexer.Range(), "A return statement cannot be used here:")
 		}
 		p.lexer.Next()
@@ -8831,8 +9111,10 @@ func (p *parser) parseStmtImpl(opts parseStmtOpts) js_ast.Stmt {
 						// "module Foo {}"
 						// "declare module 'fs' {}"
 						// "declare module 'fs';"
-						if !p.lexer.HasNewlineBefore && (opts.isModuleScope || opts.isNamespaceScope) && (p.lexer.Token == js_lexer.TIdentifier ||
-							(p.lexer.Token == js_lexer.TStringLiteral && opts.isTypeScriptDeclare)) {
+						// TypeScript parses "module 'fs' {}" without "declare" and reports
+						// it in its checker
+						if !p.lexer.HasNewlineBefore && (opts.isModuleScope || opts.isNamespaceScope || p.estTSFlavor()) && (p.lexer.Token == js_lexer.TIdentifier ||
+							(p.lexer.Token == js_lexer.TStringLiteral && (opts.isTypeScriptDeclare || (p.estTSFlavor() && name == "module")))) {
 							return p.parseTypeScriptNamespaceStmt(loc, opts)
 						}
 
@@ -8840,7 +9122,10 @@ func (p *parser) parseStmtImpl(opts parseStmtOpts) js_ast.Stmt {
 						// "interface Foo {}"
 						// "export default interface Foo {}"
 						// "export default interface \n Foo {}"
-						if !p.lexer.HasNewlineBefore || opts.isExportDefault {
+						//
+						// TypeScript parses "interface" that is not followed by a name
+						// as an identifier
+						if (!p.lexer.HasNewlineBefore || opts.isExportDefault) && (!p.estTSFlavor() || p.lexer.IsIdentifierOrKeyword()) {
 							if p.est != nil {
 								if opts.isModuleScope {
 									p.localTypeNames[p.lexer.Identifier.String] = true
@@ -8864,6 +9149,26 @@ func (p *parser) parseStmtImpl(opts parseStmtOpts) js_ast.Stmt {
 							return p.parseClassStmt(loc, opts)
 						}
 
+						// TypeScript accepts "abstract abstract class" and
+						// "abstract declare class" and reports them in its checker
+						if p.estTSFlavor() && !p.lexer.HasNewlineBefore && (p.lexer.IsContextualKeyword("abstract") || p.lexer.IsContextualKeyword("declare")) {
+							isDeclare := false
+							old := p.lexer
+							for !p.lexer.HasNewlineBefore && (p.lexer.IsContextualKeyword("abstract") || p.lexer.IsContextualKeyword("declare")) {
+								isDeclare = isDeclare || p.lexer.IsContextualKeyword("declare")
+								p.lexer.Next()
+							}
+							if p.lexer.Token == js_lexer.TClass && !p.lexer.HasNewlineBefore {
+								opts.isTSAbstractClass = true
+								if isDeclare {
+									opts.isTypeScriptDeclare = true
+									return p.estDeclareStmt(loc, p.parseClassStmt(loc, opts), opts)
+								}
+								return p.parseClassStmt(loc, opts)
+							}
+							p.lexer = old
+						}
+
 					case "global":
 						// "declare module 'fs' { global { namespace NodeJS {} } }"
 						if opts.isNamespaceScope && opts.isTypeScriptDeclare && p.lexer.Token == js_lexer.TOpenBrace {
@@ -8879,7 +9184,7 @@ func (p *parser) parseStmtImpl(opts parseStmtOpts) js_ast.Stmt {
 						}
 
 					case "declare":
-						if !p.lexer.HasNewlineBefore {
+						if !p.lexer.HasNewlineBefore && !(p.estTSFlavor() && p.lexer.Token == js_lexer.TEndOfFile) {
 							opts.lexicalDecl = lexicalDeclAllowAll
 							opts.isTypeScriptDeclare = true
 
@@ -9032,12 +9337,20 @@ func (p *parser) parseFnBody(data fnOrArrowDataParse) js_ast.FnBody {
 }
 
 func (p *parser) forbidLexicalDecl(loc logger.Loc) {
+	if p.estTSFlavor() {
+		// TypeScript reports this in its checker
+		return
+	}
 	r := js_lexer.RangeOfIdentifier(p.source, loc)
 	p.log.AddErrorWithNotes(&p.tracker, r, "Cannot use a declaration in a single-statement context",
 		[]logger.MsgData{{Text: "Wrap this declaration in a block statement to use it here."}})
 }
 
 func (p *parser) forbidUsingInSwitch(loc logger.Loc) {
+	if p.estTSFlavor() {
+		// TypeScript reports this in its checker
+		return
+	}
 	r := js_lexer.RangeOfIdentifier(p.source, loc)
 	p.log.AddErrorWithNotes(&p.tracker, r, "Cannot use a \"using\" declaration directly inside a switch case",
 		[]logger.MsgData{{Text: "Wrap this declaration in a block statement to use it here."}})

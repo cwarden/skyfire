@@ -1,0 +1,1 @@
+{"parser":"typescript-estree","error":{"message":"Invalid optional chain from new expression. Did you mean to call 'a()'?","line":1,"column":5,"index":5}}

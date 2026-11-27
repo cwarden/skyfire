@@ -1,0 +1,1 @@
+{"parser":"espree","error":{"message":"Binding eval in strict mode","line":2,"column":10,"index":15}}

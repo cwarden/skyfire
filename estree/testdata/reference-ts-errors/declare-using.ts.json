@@ -1,0 +1,1 @@
+{"parser":"typescript-estree","error":{"message":"'declare' modifier cannot appear on a 'using' declaration.","line":1,"column":0,"index":0}}

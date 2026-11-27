@@ -1,0 +1,1 @@
+{"parser":"espree","error":{"message":"Cannot use 'arguments' in class field initializer","line":2,"column":6,"index":15}}

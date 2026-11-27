@@ -1,0 +1,4 @@
+export { x };
+{
+	let x;
+}

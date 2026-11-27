@@ -1,0 +1,1 @@
+{"parser":"babel","error":{"message":"This experimental syntax requires enabling the parser plugin: \"optionalChainingAssign\". (1:0)","line":1,"column":0,"index":0}}

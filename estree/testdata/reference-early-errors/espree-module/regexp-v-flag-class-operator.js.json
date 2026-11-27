@@ -1,0 +1,1 @@
+{"parser":"espree","error":{"message":"Invalid regular expression: /[a&&&b]/: Invalid character in character class","line":1,"column":6,"index":5}}

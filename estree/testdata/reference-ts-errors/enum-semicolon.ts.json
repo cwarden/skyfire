@@ -1,0 +1,1 @@
+{"parser":"typescript-estree","error":{"message":"An enum member name must be followed by a ',', '=', or '}'.","line":1,"column":14,"index":14}}

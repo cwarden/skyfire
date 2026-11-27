@@ -125,6 +125,11 @@ func (c *estConv) jsxAttrValue(value js_ast.Expr, ar estJSXAttr) ast.Node {
 		return c.setR(&ast.Literal{Raw: raw, Value: decoded}, r)
 	case *js_ast.EJSXElement:
 		return c.jsxElement(value, d, estRange{})
+	case *js_ast.EMissing:
+		empty := &ast.JSXEmptyExpression{}
+		c.set(empty, ar.valueRange.start+1, ar.valueRange.end-1)
+		n := &ast.JSXExpressionContainer{Expression: empty}
+		return c.setR(n, ar.valueRange)
 	}
 	n := &ast.JSXExpressionContainer{Expression: c.expr(value)}
 	return c.setR(n, ar.valueRange)
@@ -222,40 +227,15 @@ func decodeJSXEntitiesBabel(text string, normalizeCRLF bool) string {
 func babelJSXEntity(text string, start int) (rune, int, bool) {
 	pos := start
 	if pos < len(text) && text[pos] == '#' {
-		pos++
-		radix := uint64(10)
-		if pos < len(text) && text[pos] == 'x' {
-			radix = 16
-			pos++
-		}
-		digitsStart := pos
-		value := uint64(0)
-		for pos < len(text) {
-			d := uint64(36)
-			switch ch := text[pos]; {
-			case ch >= '0' && ch <= '9':
-				d = uint64(ch - '0')
-			case ch >= 'a' && ch <= 'z':
-				d = uint64(ch-'a') + 10
-			case ch >= 'A' && ch <= 'Z':
-				d = uint64(ch-'A') + 10
-			}
-			if d >= radix {
-				break
-			}
-			if value <= 0x10FFFF {
-				value = value*radix + d
-			}
-			pos++
-		}
-		if pos == digitsStart || pos >= len(text) || text[pos] != ';' || value > 0x10FFFF {
+		value, end, ok := babelNumericEntity(text, pos+1)
+		if !ok || value > 0x10FFFF {
 			return 0, 0, false
 		}
 		r := rune(value)
 		if r >= 0xD800 && r <= 0xDFFF {
 			r = utf8.RuneError
 		}
-		return r, pos + 1, true
+		return r, end, true
 	}
 	for count := 0; count < 10 && pos < len(text); count++ {
 		if text[pos] == ';' {
@@ -267,6 +247,62 @@ func babelJSXEntity(text string, start int) (rune, int, bool) {
 		pos++
 	}
 	return 0, 0, false
+}
+
+// babelNumericEntity reads the digits of a numeric entity, which start at
+// text[pos] after "&#", and the ";" after them. A value above U+10FFFF is
+// returned as 0x110000 or more without overflowing.
+func babelNumericEntity(text string, pos int) (value uint64, end int, ok bool) {
+	radix := uint64(10)
+	if pos < len(text) && text[pos] == 'x' {
+		radix = 16
+		pos++
+	}
+	digitsStart := pos
+	for pos < len(text) {
+		d := uint64(36)
+		switch ch := text[pos]; {
+		case ch >= '0' && ch <= '9':
+			d = uint64(ch - '0')
+		case ch >= 'a' && ch <= 'z':
+			d = uint64(ch-'a') + 10
+		case ch >= 'A' && ch <= 'Z':
+			d = uint64(ch-'A') + 10
+		}
+		if d >= radix {
+			break
+		}
+		if value <= 0x10FFFF {
+			value = value*radix + d
+		}
+		pos++
+	}
+	if pos == digitsStart || pos >= len(text) || text[pos] != ';' {
+		return 0, 0, false
+	}
+	return value, pos + 1, true
+}
+
+// babelJSXEntityOutOfRange returns the offset of the first numeric entity
+// in JSX text or an attribute string whose code point is above U+10FFFF,
+// for which Babel's String.fromCodePoint call throws a RangeError, and the
+// text of that entity. It returns -1 when there is none.
+func babelJSXEntityOutOfRange(text string) (int, string) {
+	for i := 0; i < len(text); i++ {
+		if text[i] != '&' {
+			continue
+		}
+		if _, next, ok := babelJSXEntity(text, i+1); ok {
+			i = next - 1
+			continue
+		}
+		if i+1 < len(text) && text[i+1] == '#' {
+			if value, end, ok := babelNumericEntity(text, i+2); ok && value > 0x10FFFF {
+				return i, text[i:end]
+			}
+		}
+	}
+	return -1, ""
 }
 
 func decodeJSXEntitiesAcorn(text string, normalizeCRLF bool) string {

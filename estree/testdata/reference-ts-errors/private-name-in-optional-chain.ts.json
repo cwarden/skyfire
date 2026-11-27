@@ -1,0 +1,1 @@
+{"parser":"typescript-estree","error":{"message":"An optional chain cannot contain private identifiers.","line":4,"column":12,"index":39}}

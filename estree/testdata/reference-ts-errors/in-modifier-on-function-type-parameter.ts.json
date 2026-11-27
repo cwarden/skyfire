@@ -1,0 +1,1 @@
+{"parser":"typescript-estree","error":{"message":"'in' modifier can only appear on a type parameter of a class, interface or type alias","line":1,"column":11,"index":11}}

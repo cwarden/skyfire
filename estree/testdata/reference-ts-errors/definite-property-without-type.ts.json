@@ -1,0 +1,1 @@
+{"parser":"typescript-estree","error":{"message":"Declarations with definite assignment assertions must also have type annotations.","line":1,"column":10,"index":10}}

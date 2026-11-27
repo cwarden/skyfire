@@ -1,0 +1,1 @@
+{"parser":"typescript-estree","error":{"message":"'foo' is not a valid meta-property for keyword 'import'.","line":1,"column":0,"index":0}}
