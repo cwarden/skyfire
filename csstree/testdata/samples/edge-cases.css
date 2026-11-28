@@ -1,0 +1,45 @@
+/*! legal comment */
+<!-- .a { color: red } -->
+@charset "UTF-8";
+@import url("x.css") layer(base) supports(display: flex);
+@import "y.css" supports((display: grid) and (not (color: var(--slds-x))));
+@import 'z.css';
+@namespace svg url(http://www.w3.org/2000/svg);
+@font-face { font-family: "Salesforce Sans"; src: url(a.woff2) format("woff2"), url('b.woff'); unicode-range: U+0025-00FF, u+4??; }
+@supports not (display: grid) { .a { float: left } }
+@supports selector(:has(a)) or (display: flex) { .b { display: flex } }
+@supports (--x: y) and (color: var(--lwc-brand)) { .c { color: var(--lwc-brand) } }
+@page :left { margin-left: 4cm; @top-left { content: "x" } }
+@scope (.card) to (.content) { img { border: 1px solid black; } }
+@scope { .d { color: red } }
+@keyframes pulse { 0% { opacity: 0 } 50%, 75% { opacity: .5 } to { opacity: 1 } }
+@-webkit-keyframes pulse2 { from { top: 0 } }
+@media print { @page { size: A4 } .e { color: black } }
+@layer base, components;
+@container card (min-width: 400px) { .f { color: red } }
+@unknown foo bar;
+@mixin m($a: 1px) { width: $a; }
+.g { width: expression(document.body.clientWidth > 800 ? "800px" : "auto"); filter: alpha(opacity=50); }
+.h { color: red !ie; background: url( a\ b.png ) ; content: "a\"b\
+c"; quotes: '\201C' '\201D'; }
+.i { *zoom: 1; _height: 1px; $x: 2; +y: 3; #z: 4; &w: 5; //v: 6; }
+.j { margin: 0 0 0 0 ! important; color: red !IMPORTANT; }
+a[href^='http'], a[target=_blank i], [data-x|="en"], [lang|=en], *|a, svg|rect, [*|title], div > p ~ span + em {}
+li:nth-child(2n+1), li:nth-child(-n + 3), li:nth-of-type(odd), li:nth-last-child(n), li:nth-child(+5), li:nth-child(3n-2 of .x), li:NTH-CHILD(EVEN) {}
+:is(.a, .b) :where() :not(.c):has(+ .d) :lang(en, "fr") :dir(rtl) ::part(label) ::cue(b) :-moz-any(a, b) {}
+.k { & > .l { color: red } .m & { color: blue } &.n { color: green } &div { x: y } @media (x) { color: red } }
+.o { color: red; ; ; color }
+.p { background-image: linear-gradient(to right, rgba(255,255,255,0) 0%, #fff 100%), url(data:image/svg+xml;base64,PHN2Zz4=); }
+.q { grid-template-areas: "a b" "c d"; grid-template-columns: [full-start] 1fr [full-end]; }
+.r { transition: opacity .2s cubic-bezier(.4,0,.2,1), transform 150ms ease-in-out; width: calc( 100% - ( 2 * var( --x ) ) ); }
+.s { color: #FFF; color: #12345678; background: #abc url(x); --empty:; --space: ; --block: { a: b }; --nested: [1, (2)]; }
+.t	{	color:	red	}
+.u{color:red}.v{color:blue}
+.w { width: 10px; /* trailing */ }
+.x /* c1 */ , /* c2 */ .y /* c3 */ { color /* c4 */ : /* c5 */ red /* c6 */ ; }
+.😀 { content: "😀 é"; }
+.\31 0 { color: red } .a\:b { color: red } #\#id { color: red }
+.z { color: "unterminated
+; width: 1px }
+.bad { background: url(bad url) }
+.ends { color: red

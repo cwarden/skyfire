@@ -338,9 +338,143 @@ throws for, or, for the files named `ok-*.ts`, code that typescript-estree
 accepts and esbuild's parse pass rejects, with typescript-estree's output
 in `estree/testdata/reference-ts-errors`.
 
+## CSSTree
+
+The `csstree` package parses CSS into the syntax tree of
+[CSSTree](https://github.com/csstree/csstree), the tree that
+[`@eslint/css`](https://github.com/eslint/css) gives ESLint rules. The
+reference versions are those of Salesforce Code Analyzer 5.16.0:
+`@eslint/css` 0.9.0 with `@eslint/css-tree` 3.6.9, with Code Analyzer's
+language options (`tolerant: true`).
+
+```go
+import "github.com/octoberswimmer/skyfire/csstree"
+
+sheet, comments := csstree.Parse(source, csstree.Options{})
+csstree.Walk(sheet, func(n csstree.Node) bool {
+    if d, ok := n.(*csstree.Declaration); ok {
+        fmt.Println(d.Property, d.GetLoc().Start.Line)
+    }
+    return true
+}, nil)
+
+value, err := csstree.ParseValue("1px solid var(--slds-g-color-border-1)")
+text := csstree.Generate(value)
+```
+
+- `Parse` returns the `StyleSheet` and the comments as `@eslint/css`
+  collects them. In tolerant mode a parse never fails: the parts that do
+  not parse become `Raw` nodes, as in CSSTree.
+- `ParseValue` parses text as CSSTree's `parse(text, {context: "value",
+  positions: true})` does, and returns CSSTree's error where CSSTree
+  throws. `Generate` is CSSTree's `generate()` in its default mode.
+- Node types have CSSTree's names and properties. Every node has `Loc`
+  (offsets in UTF-16 code units, 1-based lines and columns, with `\n`,
+  `\r\n`, `\r` and `\f` as line breaks, as CSSTree counts them) or no
+  location where CSSTree gives none (descendant combinators). `Prop(name)`
+  returns a property by its CSSTree name, `EachChild` visits children in the
+  order of `@eslint/css`'s visitor keys (`csstree.VisitorKeys`), and
+  `json.Marshal` writes a node as `JSON.stringify` writes CSSTree's
+  `toPlainObject` output, without `loc.source`.
+- The tokens come from esbuild's CSS lexer, with comments as tokens of their
+  own and the token types of CSSTree's tokenizer where they differ (an
+  unterminated string includes its line break, or is a string token at the
+  end of the input; a backslash before the end of the input is a
+  delimiter). Selector lists are parsed with esbuild's selector parser
+  (`internal/css_parser`, `ParseSelectorsForCSSTree`), which, for package
+  csstree only, accepts what CSSTree accepts and esbuild rejects: `&` before
+  a type selector, hash selectors that start with a digit, consecutive
+  combinators (`>>>`) and `/deep/`. The rest of the tree is built with the
+  procedures of CSSTree's parser (style sheets, rules, blocks, at-rules,
+  declarations, `Raw` fallbacks, the value recognizer with `var()` and
+  `expression()`, attribute and pseudo-class selectors, `An+B`,
+  `@supports` conditions, `@scope`, `@page` and `@import`), ported from
+  CSSTree, whose license (MIT) is in `csstree/LICENSE-csstree`; the visitor
+  keys and the parse options come from `@eslint/css` (Apache-2.0,
+  `csstree/LICENSE-eslint-css`).
+- The preludes of `@media`, `@container`, `@layer` and `@nest`, and of
+  `@import` with media queries, are not converted: they are the `Raw` node
+  that CSSTree gives when such a prelude does not parse (from the first
+  token of the prelude to the last one before `{` or `;`). The `@keyframes`
+  block selectors (`from`, `to`, percentages), which esbuild's selector
+  parser rejects, are read as CSSTree reads them.
+- SCSS is parsed as `@eslint/css` parses it, as CSS with `Raw` nodes; the
+  corpus below matches, but SCSS is not a goal of the package.
+
+`csstree/testdata/dump-csstree.js` writes the reference JSON of
+`@eslint/css` for CSS files (`--out DIR --root DIR file...`) and the value
+parses and `generate()` output of a JSON list of values (`--values FILE`),
+with the installed packages named by `CSSTREE_NODE_MODULES`.
+`go run ./csstree/internal/compare -ref DIR -root DIR -list FILE` compares
+the package's trees with such references, and with `-values FILE
+-values-ref FILE` its value parses. The samples in `csstree/testdata/samples`
+and the values in `csstree/testdata/values.json` are compared in the
+package's tests.
+
+Corpus comparisons, every node, property, location and comment:
+
+- 548 `.css` files of lwc-recipes, dreamhouse-lwc, ebikes-lwc,
+  design-system-react, Nonprofit-Success-Pack, NebulaLogger, sldsx and
+  aura (forcedotcom/aura, without vendored ckeditor and generated docs):
+  548 identical, with 1035 unconverted `@media` preludes compared by
+  their start.
+- 169 `.scss` files of sldsx: 169 identical.
+- 1499 `.css` files of npm packages (under 300 KB, minified files left
+  out): 1499 identical.
+- The 14706 distinct declaration values of these files in the value
+  context: 14388 trees and `generate()` outputs identical and 318 errors
+  identical (message, offset, line and column).
+
+## HTML
+
+The `eshtml` package parses HTML into the tree that
+[`@html-eslint/parser`](https://github.com/yeonjuan/html-eslint) 0.34.0
+gives ESLint: a port of es-html-parser 1.0.0-alpha.8 and of
+`@html-eslint/parser`'s `parseForESLint` (both MIT; the license texts are in
+`eshtml/LICENSE-es-html-parser` and `eshtml/LICENSE-html-eslint-parser`), as
+installed with Salesforce Code Analyzer 5.16.0.
+
+```go
+import "github.com/octoberswimmer/skyfire/eshtml"
+
+program, err := eshtml.Parse(source)
+```
+
+- `Parse` returns the `Program` (the `Document` in `Body`, the tokens
+  without the comment tokens, and the comments as `CommentContent` entries)
+  or `*eshtml.Error` with es-html-parser's message where it throws.
+- es-html-parser is not an HTML5 parser, and the port keeps its behavior:
+  tag names are lowercased, a close tag closes the current element only
+  when the names match, elements are never closed implicitly, a fixed list
+  of void elements and any start tag ending in `/>` have no content, `/`
+  ends an unquoted attribute value and the attribute list, only `script`
+  and `style` hold raw text, tags inside `<![CDATA[` are parsed, and
+  character references are not decoded.
+- Ranges are UTF-16 offsets, lines are counted as acorn counts them
+  (`\r\n`, `\n`, `\r`, U+2028, U+2029) and columns are 0-based. Locations
+  come from a table of line starts, so a parse takes linear time, where
+  es-html-parser rescans the source for each location.
+- Node types have `Type()`, `GetRange()`, `GetLoc()`, `GetParent()` (set
+  along the visitor keys, as ESLint sets `parent`), `EachChild` in the
+  order of `eshtml.VisitorKeys` and `Prop(name)`; `json.Marshal` of a
+  `Program` gives `JSON.stringify` of the JavaScript tree.
+- Template engine syntax (`templateEngineSyntax`) is not supported;
+  Salesforce Code Analyzer does not set it.
+
+`eshtml/testdata/dump-html.js` writes the reference JSON (with
+`ESHTML_NODE_MODULES`), and `go run ./eshtml/internal/compare` compares
+with it. On the 1,269 HTML, `.htm` and `.cmp` files of the same Salesforce
+projects and 78 further HTML files under 400 KB, every tree, token and
+comment is identical.
+
 ## License
 
 MIT License - see [LICENSE.md](LICENSE.md)
+
+`csstree` contains code ported from CSSTree (MIT,
+`csstree/LICENSE-csstree`) and data from `@eslint/css` (Apache-2.0,
+`csstree/LICENSE-eslint-css`); `eshtml` contains code ported from
+es-html-parser and `@html-eslint/parser` (MIT, `eshtml/LICENSE-*`).
 
 ## Acknowledgments
 

@@ -1,0 +1,16 @@
+/* @sldsValidatorIgnore */
+:host { display: block; }
+.slds-button.slds-button_brand, .my > .slds-card__header .x { color: #ff0000; margin: 0 .5rem 16px; }
+.a { --slds-c-button-color: var(--lwc-colorTextLink, var(--slds-g-color-brand-base-50)); }
+.b { border: 1px solid var(--slds-g-color-border-1); background: rgb(0, 112, 210) url(x.png); }
+.c { box-shadow: 0 2px 4px rgba(0,0,0,0.1), inset 0 0 0 1px #ccc; font: bold 14px/1.5 "Salesforce Sans", Arial; }
+@media (max-width: 600px) { .d:hover::before { padding: var(--lwc-spacingSmall) !important; } }
+.e { color: var( --sds-g-color-x , 12px ); width: calc(100% - var(--slds-g-spacing-4)); }
+.f { color: red; ; color }
+.g {
+  // scss comment
+  $var: 1px;
+  &:hover { color: blue; }
+  font-weight: 700;
+}
+.ü { content: "😀"; color: #fff; }

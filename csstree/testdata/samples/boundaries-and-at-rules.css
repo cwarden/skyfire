@@ -1,0 +1,14 @@
+.a { color: red ; margin : 1px /* c */ ; padding:2px!important ; width: 1px !ie; --x:  1px  ; --y: a !important; top: 1px
+}
+.b{--z:{a:b}; filter: progid:DXImageTransform.Microsoft.gradient(startColorstr=#80000000, endColorstr=#80000000); *zoom: 1; _height: 1px; color: red\9; height: calc(1px+2px); font: 12px/1 a; background: url(data:image/png;base64,AAA=) no-repeat}
+.c:not(.slds-a, .b) .d::slotted(.slds-e) :host-context(.x) :nth-child(2n+1 of .slds-f) :is(.slds-g) :where(.h):has(> .i) :lang(en) [class~="slds-j"] #k .l\:m {}
+@font-face { font-family: x; src: url(a.woff) }
+@supports (display: grid) and (not (color: var(--slds-x))) { .n { color: blue } }
+@media screen and (min-width: 48em) { .o { color: var(--slds-p) } }
+@keyframes spin { from { transform: rotate(0deg) } 50% { top: var(--slds-q) } }
+@import url("x.css") layer(a) supports(display: grid) screen;
+@layer a, b;
+@layer c { .r { color: red } }
+@container sidebar (min-width: 400px) { .s { color: red } }
+@page :first { margin: 1in; }
+.t { & .u { color: red } .v & { color: blue } &:hover { color: green } }

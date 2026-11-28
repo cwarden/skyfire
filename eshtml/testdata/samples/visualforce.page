@@ -1,0 +1,6 @@
+<apex:page controller="MyController" showHeader="false">
+    <apex:form id="f">
+        <apex:outputText value="{!greeting}" escape="false"/>
+        <apex:commandButton action="{!save}" value="Save" styleClass="slds-button slds-button--brand"/>
+    </apex:form>
+</apex:page>

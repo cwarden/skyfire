@@ -1,0 +1,9 @@
+:host { display: block; --slds-c-button-color-background: var(--slds-g-color-brand-base-50, #0176d3); }
+:host(.slds-theme_shade) .slds-card__header { padding: var(--lwc-spacingSmall, 0.75rem) var(--lwc-spacingMedium); }
+.THIS .slds-button--brand:not(.slds-is-selected) { color: #ffffff; border: 1px solid rgb(1, 118, 211); }
+/* @sldsValidatorIgnoreNextLine */
+.container .slds-input.modified { border-radius: 0.25rem; box-shadow: 0 0 3px #0176d3; }
+.x { --_slds-private: 1px; --sds-c-foo: 2px; color: var(--sds-g-color-neutral-base-10); }
+.y { font: normal 400 0.875rem/1.25 var(--lwc-fontFamily); margin: -0.5rem auto 0 calc(1rem + 2px); }
+.z::slotted(.slds-text-heading_small) { line-height: 1.5; }
+.w:host-context(.slds-scope) { width: max(100px, 10vw); height: min(50%, 20rem); }

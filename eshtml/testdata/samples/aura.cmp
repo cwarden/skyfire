@@ -1,0 +1,12 @@
+<aura:component implements="force:appHostable" access="global">
+    <aura:attribute name="label" type="String" default="Hello"/>
+    <lightning:buttonIcon class="slds-modal__close" variant="bare-inverse" iconName="utility:close"/>
+    <span class="slds-icon_container">
+        <![CDATA[
+            <svg aria-hidden="true" class="{!v.gen_icon_class}" style="{!v.iconStyle}">
+                <use xlink:href="{!v.svgPath}"></use>
+            </svg>
+        ]]>
+    </span>
+    <div class="{!v.isOpen ? 'slds-show' : 'slds-hide'}">{!v.label} &amp; {#v.other}</div>
+</aura:component>

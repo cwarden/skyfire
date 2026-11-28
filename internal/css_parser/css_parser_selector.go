@@ -287,6 +287,7 @@ func (p *parser) parseComplexSelector(opts parseComplexSelectorOpts) (result css
 			p.nestingIsPresent = true
 			p.eat(css_lexer.TWhitespace)
 		}
+		combinator = p.cssTreeConsecutiveCombinators(&result, combinator)
 	}
 
 	// Parent
@@ -315,6 +316,7 @@ func (p *parser) parseComplexSelector(opts parseComplexSelectorOpts) (result css
 		if combinator.Byte != 0 {
 			p.eat(css_lexer.TWhitespace)
 		}
+		combinator = p.cssTreeConsecutiveCombinators(&result, combinator)
 
 		// Child
 		sel, good := p.parseCompoundSelector(parseComplexSelectorOpts{
@@ -383,7 +385,7 @@ subclassSelectors:
 
 		switch subclassToken.Kind {
 		case css_lexer.THash:
-			if (subclassToken.Flags & css_lexer.IsID) == 0 {
+			if (subclassToken.Flags&css_lexer.IsID) == 0 && !p.forCSSTree {
 				break subclassSelectors
 			}
 			nameLoc := logger.Loc{Start: subclassToken.Range.Loc.Start + 1}
@@ -480,7 +482,7 @@ subclassSelectors:
 	// https://github.com/w3c/csswg-drafts/issues/8662#issuecomment-1514977935.
 	// This is because SASS already uses that syntax to mean something very
 	// different, so that syntax has been removed to avoid mistakes.
-	if hasLeadingNestingSelector && sel.TypeSelector != nil {
+	if hasLeadingNestingSelector && sel.TypeSelector != nil && !p.forCSSTree {
 		r := logger.Range{Loc: typeSelectorLoc, Len: p.at(p.index-1).Range.End() - typeSelectorLoc.Start}
 		text := sel.TypeSelector.Name.Text
 		if sel.TypeSelector.NamespacePrefix != nil {
@@ -817,6 +819,15 @@ func (p *parser) parseCombinator() css_ast.Combinator {
 	case css_lexer.TDelimTilde:
 		p.advance()
 		return css_ast.Combinator{Loc: t.Range.Loc, Byte: '~'}
+
+	case css_lexer.TDelimSlash:
+		// "/deep/", which CSSTree reads as a combinator
+		if p.forCSSTree && p.next().Kind == css_lexer.TIdent && strings.EqualFold(p.next().DecodedText(p.source.Contents), "deep") &&
+			p.at(p.index+2).Kind == css_lexer.TDelimSlash {
+			p.index += 3
+			return css_ast.Combinator{Loc: t.Range.Loc, Byte: '/'}
+		}
+		return css_ast.Combinator{}
 
 	default:
 		return css_ast.Combinator{}

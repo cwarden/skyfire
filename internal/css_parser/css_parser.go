@@ -43,6 +43,11 @@ type parser struct {
 	nestingIsPresent  bool
 	makeLocalSymbols  bool
 	hasSeenAtImport   bool
+
+	// forCSSTree is set when package csstree parses selectors with
+	// ParseSelectorsForCSSTree; it accepts what CSSTree accepts where
+	// esbuild rejects it.
+	forCSSTree bool
 }
 
 type Options struct {

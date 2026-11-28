@@ -1,0 +1,7 @@
+#333333 { color: #333333 }
+.a >>> .b { x: y }
+.c /deep/ .d { x: y }
+*.e, *|*, |f, *foo {}
+.g:nth-child(2n of) {}
+.h:host {}
+:root { --x: 1 }
