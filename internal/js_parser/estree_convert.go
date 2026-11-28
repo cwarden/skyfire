@@ -946,7 +946,7 @@ func (c *estConv) expr(e js_ast.Expr) ast.Node {
 	return c.exprIn(e, false)
 }
 
-func isOptionalChainNode(e js_ast.Expr) bool {
+func (c *estConv) isOptionalChainNode(e js_ast.Expr) bool {
 	switch d := e.Data.(type) {
 	case *js_ast.EDot:
 		return d.OptionalChain != js_ast.OptionalChainNone
@@ -955,7 +955,9 @@ func isOptionalChainNode(e js_ast.Expr) bool {
 	case *js_ast.ECall:
 		return d.OptionalChain != js_ast.OptionalChainNone
 	case *js_ast.ETSExpr:
-		return d.Kind == js_ast.TSExprNonNull && isOptionalChainNode(d.Value)
+		// A parenthesized chain before "!", as in "(a?.b)!", is a chain of
+		// its own inside the non-null expression
+		return d.Kind == js_ast.TSExprNonNull && !c.isParenthesized(d.Value) && c.isOptionalChainNode(d.Value)
 	}
 	return false
 }
@@ -967,7 +969,7 @@ func (c *estConv) exprIn(e js_ast.Expr, inChain bool) ast.Node {
 	if e.Data == nil {
 		return nil
 	}
-	if !inChain && isOptionalChainNode(e) {
+	if !inChain && c.isOptionalChainNode(e) {
 		inner := c.exprIn(e, true)
 		n := &ast.ChainExpression{Expression: inner}
 		return c.setR(n, c.exprRange(e))

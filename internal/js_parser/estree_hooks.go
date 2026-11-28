@@ -252,6 +252,16 @@ func (p *parser) estAwaitUsingDeclaration() (logger.Range, bool) {
 	return usingRange, p.lexer.Token == js_lexer.TIdentifier && !p.lexer.HasNewlineBefore
 }
 
+// estNextIsOpenBrace reports whether the token after the current one is
+// "{".
+func (p *parser) estNextIsOpenBrace() bool {
+	oldLexer := p.lexer
+	p.lexer.Next()
+	isOpenBrace := p.lexer.Token == js_lexer.TOpenBrace
+	p.lexer = oldLexer
+	return isOpenBrace
+}
+
 // estEspreeReject adds an error for the token at r, which espree rejects as
 // syntax that acorn does not support.
 func (p *parser) estEspreeReject(r logger.Range) {

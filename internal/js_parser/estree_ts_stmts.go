@@ -160,6 +160,24 @@ func (p *parser) estNamespace(loc logger.Loc, opts parseStmtOpts, id ast.Node, s
 	}
 	end := p.estPrevEnd()
 	n := &ast.TSModuleDeclaration{ID: id, Kind: kind, Global: kind == "global"}
+	// typescript-estree sets the directive property of the string literal
+	// statements at the start of a module block, as it does for a program
+	for _, stmt := range stmts {
+		if _, ok := stmt.Data.(*js_ast.SComment); ok {
+			continue
+		}
+		expr, ok := stmt.Data.(*js_ast.SExpr)
+		if !ok {
+			break
+		}
+		if str, ok := expr.Value.Data.(*js_ast.EString); !ok || str.PreferTemplate {
+			break
+		}
+		if _, parenthesized := p.est.parens[expr.Value.Data]; parenthesized {
+			break
+		}
+		p.est.directives[expr] = true
+	}
 	if hasBody {
 		n.Body = c.set(&ast.TSModuleBlock{Body: c.stmts(stmts)}, bodyStart, end)
 	}

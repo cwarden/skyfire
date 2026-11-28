@@ -270,9 +270,18 @@ ast.Walk(program, func(n ast.Node) bool {
   accepts private names as enum members, `import(x)` types with a
   non-string argument (`TSImportType` then has no `source`), labeled rest
   tuple elements, `?` and `...` on index signature parameters, `this`
-  parameters in any position and U+0085 and U+200B as whitespace, and
-  rejects a comma after a mapped type, `;` between enum members, reserved
-  words in import aliases, `declare module A.B;` and `import source`.
+  parameters in any position, U+0085 and U+200B as whitespace, and
+  `global { ... }` without `declare` (a `TSModuleDeclaration` of kind
+  `"global"`). It sets `directive` on the string literal statements at the
+  start of a `TSModuleBlock`, and keeps a parenthesized optional chain
+  before `!`, as in `(foo?.bar)!.baz`, as its own `ChainExpression` inside
+  the `TSNonNullExpression`. It rejects a comma after a mapped type, `;`
+  between enum members, reserved words in import aliases,
+  `declare module A.B;`, `import source`, and white space or a comment
+  between `<` and `/` of a JSX closing tag, which espree and Babel accept.
+- In every flavor a JSX element or fragment in braces as an attribute
+  value (`foo={<a />}`) is a `JSXExpressionContainer` holding the element,
+  and an element without braces (`foo=<a />`) is the value itself.
 - All flavors accept `await using` declarations in the head of a `for`
   loop with an initializer, as espree, Babel and typescript-estree do;
   esbuild's normal parse accepts them only in `for`-`of` loops.

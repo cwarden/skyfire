@@ -5880,6 +5880,23 @@ func (p *parser) parseJSXElement(loc logger.Loc) js_ast.Expr {
 			lessThanLoc := p.lexer.Loc()
 			p.lexer.NextInsideJSXElement()
 
+			if p.estTSFlavor() && p.lexer.Loc().Start != lessThanLoc.Start+1 &&
+				(p.lexer.Token == js_lexer.TSlash || p.source.Contents[lessThanLoc.Start+1] == '/') {
+				// TypeScript reads "</" as one token, so white space or a
+				// comment between "<" and "/" ends the children
+				if p.source.Contents[lessThanLoc.Start+1] == '/' {
+					// "</*": the comment's "/" belongs to "</"
+					text := "Identifier expected."
+					if startText == "" {
+						text = "Expected corresponding closing tag for JSX fragment."
+					}
+					p.log.AddError(&p.tracker, logger.Range{Loc: logger.Loc{Start: lessThanLoc.Start + 2}}, text)
+				} else {
+					p.log.AddError(&p.tracker, p.lexer.Range(), "Identifier expected.")
+				}
+				panic(js_lexer.LexerPanic{})
+			}
+
 			if p.lexer.Token != js_lexer.TSlash {
 				// This is a child element
 				nullableChildren = append(nullableChildren, p.parseJSXElement(lessThanLoc))
@@ -7806,9 +7823,10 @@ func (p *parser) parseStmtImpl(opts parseStmtOpts) js_ast.Stmt {
 				return p.parseStmt(opts)
 			}
 
-			if p.estTSFlavor() && (p.lexer.IsContextualKeyword("using") || (p.lexer.IsContextualKeyword("await") && p.estNextIsUsing())) {
-				// TypeScript parses exported using declarations and reports them
-				// in its checker
+			if p.estTSFlavor() && (p.lexer.IsContextualKeyword("using") || (p.lexer.IsContextualKeyword("await") && p.estNextIsUsing()) ||
+				(p.lexer.IsContextualKeyword("global") && p.estNextIsOpenBrace())) {
+				// TypeScript parses exported using declarations and global blocks
+				// and reports them in its checker
 				opts.isExport = true
 				return p.parseStmt(opts)
 			}
@@ -9181,7 +9199,10 @@ func (p *parser) parseStmtImpl(opts parseStmtOpts) js_ast.Stmt {
 
 					case "global":
 						// "declare module 'fs' { global { namespace NodeJS {} } }"
-						if opts.isNamespaceScope && opts.isTypeScriptDeclare && p.lexer.Token == js_lexer.TOpenBrace {
+						// TypeScript parses "global {" as a module declaration
+						// anywhere, even with a line break before the "{", and
+						// reports it in its checker
+						if p.lexer.Token == js_lexer.TOpenBrace && ((opts.isNamespaceScope && opts.isTypeScriptDeclare) || p.estTSFlavor()) {
 							bodyStart := p.lexer.Loc().Start
 							p.lexer.Next()
 							stmts := p.parseStmtsUpTo(js_lexer.TCloseBrace, opts)

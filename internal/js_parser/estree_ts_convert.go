@@ -119,7 +119,7 @@ func (c *estConv) tsExpr(e js_ast.Expr, d *js_ast.ETSExpr, r estRange, inChain b
 	case js_ast.TSExprSatisfies:
 		return c.setR(&ast.TSSatisfiesExpression{Expression: c.expr(d.Value), TypeAnnotation: typ}, r)
 	case js_ast.TSExprNonNull:
-		return c.setR(&ast.TSNonNullExpression{Expression: c.exprIn(d.Value, inChain)}, r)
+		return c.setR(&ast.TSNonNullExpression{Expression: c.exprIn(d.Value, inChain && !c.isParenthesized(d.Value))}, r)
 	case js_ast.TSExprTypeAssertion:
 		return c.setR(&ast.TSTypeAssertion{Expression: c.expr(d.Value), TypeAnnotation: typ}, r)
 	case js_ast.TSExprInstantiation:

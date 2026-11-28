@@ -1,0 +1,13 @@
+(foo?.bar)!;
+(foo?.bar)!.baz;
+(foo?.bar)!();
+(foo?.bar)!().baz;
+foo?.bar!;
+foo?.bar!.baz;
+(foo?.bar!);
+foo?.bar!();
+(foo?.bar)!?.baz;
+(foo?.bar)![0];
+(foo?.bar)!`t`;
+((foo?.bar))!;
+(a?.b)!.c?.d!;

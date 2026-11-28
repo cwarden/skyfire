@@ -124,7 +124,10 @@ func (c *estConv) jsxAttrValue(value js_ast.Expr, ar estJSXAttr) ast.Node {
 		}
 		return c.setR(&ast.Literal{Raw: raw, Value: decoded}, r)
 	case *js_ast.EJSXElement:
-		return c.jsxElement(value, d, estRange{})
+		if ar.valueRange.end == 0 {
+			// An element or fragment without braces, as in foo=<a />
+			return c.jsxElement(value, d, estRange{})
+		}
 	case *js_ast.EMissing:
 		empty := &ast.JSXEmptyExpression{}
 		c.set(empty, ar.valueRange.start+1, ar.valueRange.end-1)
